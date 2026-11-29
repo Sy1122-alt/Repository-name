@@ -39,6 +39,9 @@
   var session = null;   // {access_token, refresh_token, expires_at, user:{id,email}}
   var syncing = false;
   var pushTimer = null;
+  var pollTimer = null;
+  var dirty = {};
+  var suppressHook = false;  // 拉取合并写入本地时，不把它当成“用户修改”再推回云端
 
   /* ---------------- 基础工具 ---------------- */
   function log() {
@@ -46,6 +49,13 @@
   }
   function isObj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
   function nowIso() { return new Date().toISOString(); }
+  function fmtLocal(iso) {
+    var d = new Date(iso);
+    if (!d || isNaN(d.getTime())) return String(iso || '');
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+      + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
 
   function loadSession() {
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { session = null; }
@@ -95,6 +105,18 @@
     });
   }
 
+  // 401 时自动刷新一次凭证再重试，减少“打开就要重新登录”的情况
+  function requestAuthed(path, opts) {
+    return ensureToken().then(function () {
+      return request(path, opts);
+    }).catch(function (e) {
+      if (e && e.status === 401) {
+        return refresh().then(function () { return request(path, opts); });
+      }
+      throw e;
+    });
+  }
+
   /* ---------------- 登录 ---------------- */
   function signUp(email, password) {
     return request('/auth/v1/signup', {
@@ -118,6 +140,7 @@
     });
   }
   function signOut() {
+    stopPoll();
     var t = token();
     clearSession();
     if (!t) return Promise.resolve();
@@ -152,7 +175,8 @@
     }
     if (session.expires_at && Date.now() < session.expires_at - 60000) return Promise.resolve(session);
     return refresh().catch(function (e) {
-      clearSession();
+      // 只有凭证确实无效才清登录态；网络抖动/超时不清，避免每次打开都要求重新登录
+      if (e && (e.status === 400 || e.status === 401)) clearSession();
       throw e;
     });
   }
@@ -214,43 +238,50 @@
   }
 
   /* ---------------- 拉取 + 合并 ---------------- */
-  function pullAndMerge() {
+  function pullAndMerge(since) {
+    var mark = new Date(Date.now() - 5000).toISOString();
     return ensureToken().then(function () {
-      return request('/rest/v1/study_sync?select=data_key,value,updated_at');
+      var q = '/rest/v1/study_sync?select=data_key,value,updated_at';
+      if (since) q += '&updated_at=gt.' + encodeURIComponent(since);
+      return requestAuthed(q);
     }).then(function (rows) {
       var changed = false;
-      (rows || []).forEach(function (row) {
-        if (!row || !row.data_key || WHITELIST.indexOf(row.data_key) < 0) return;
-        var local = readLocal(row.data_key);
-        var merged = mergeValue(local, row.value);
-        if (stableStr(merged) !== stableStr(local)) {
-          writeLocal(row.data_key, merged);
-          changed = true;
-        }
-      });
+      suppressHook = true;
+      try {
+        (rows || []).forEach(function (row) {
+          if (!row || !row.data_key || WHITELIST.indexOf(row.data_key) < 0) return;
+          var local = readLocal(row.data_key);
+          var merged = mergeValue(local, row.value);
+          if (stableStr(merged) !== stableStr(local)) {
+            writeLocal(row.data_key, merged);
+            changed = true;
+          }
+        });
+      } finally { suppressHook = false; }
+      try { localStorage.setItem('scgs_sync_last_pull', mark); } catch (e) {}
       return changed;
     });
   }
 
-  /* ---------------- 推送全部 ---------------- */
+  /* ---------------- 推送 ---------------- */
   function pushAll(opts) {
     opts = opts || {};
     if (!session || syncing) return Promise.resolve(false);
+    var keys = (opts.all ? WHITELIST.slice() : Object.keys(dirty)).filter(function (k) {
+      return readLocal(k) !== undefined;
+    });
+    if (!keys.length) return Promise.resolve(true);
     syncing = true;
     var rows = [];
-    WHITELIST.forEach(function (key) {
-      var v = readLocal(key);
-      if (v === undefined) return;
-      rows.push({ user_id: session.user.id, data_key: key, value: v, updated_at: nowIso() });
+    keys.forEach(function (key) {
+      rows.push({ user_id: session.user.id, data_key: key, value: readLocal(key), updated_at: nowIso() });
     });
-    if (!rows.length) { syncing = false; return Promise.resolve(true); }
-    return ensureToken().then(function () {
-      return request('/rest/v1/study_sync?on_conflict=user_id,data_key', {
-        method: 'POST',
-        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify(rows)
-      });
+    return requestAuthed('/rest/v1/study_sync?on_conflict=user_id,data_key', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(rows)
     }).then(function () {
+      keys.forEach(function (k) { delete dirty[k]; });
       try { localStorage.setItem(LAST_KEY, nowIso()); } catch (e) {}
       syncing = false;
       bindFab();
@@ -278,11 +309,11 @@
       var origRemove = localStorage.removeItem.bind(localStorage);
       localStorage.setItem = function (k, v) {
         origSet(k, v);
-        if (WHITELIST.indexOf(k) >= 0) schedulePush();
+        if (!suppressHook && WHITELIST.indexOf(k) >= 0) { dirty[k] = 1; schedulePush(); }
       };
       localStorage.removeItem = function (k) {
         origRemove(k);
-        if (WHITELIST.indexOf(k) >= 0) schedulePush();
+        if (!suppressHook && WHITELIST.indexOf(k) >= 0) { dirty[k] = 1; schedulePush(); }
       };
     } catch (e) {}
   }
@@ -378,13 +409,13 @@
       panel.innerHTML = ''
         + '<h3>云端同步</h3>'
         + '<div class="me">当前账号：<b>' + escapeHtml(email) + '</b><br>'
-        + (last ? '上次同步：' + escapeHtml(last.replace('T', ' ').slice(0, 19)) : '尚未同步')
+        + (last ? '上次同步：' + escapeHtml(fmtLocal(last)) : '尚未同步')
         + '</div>'
         + '<div class="row"><button class="primary" id="syncNow">立即同步</button>'
         + '<button id="syncOut">退出</button></div>';
       panel.querySelector('#syncNow').addEventListener('click', function () {
         var btn = this; btn.textContent = '同步中…'; btn.disabled = true;
-        pullAndMerge().then(function () { return pushAll(); }).then(function () {
+        pullAndMerge().then(function () { return pushAll({ all: true }); }).then(function () {
           btn.textContent = '立即同步'; btn.disabled = false;
           bindFab();
         });
@@ -447,7 +478,9 @@
 
   // 登录后：拉取合并 → 有变化则刷新一次页面 → 再全量推送
   function bootSync(afterLogin) {
-    return pullAndMerge().then(function (changed) {
+    var since = null;
+    try { since = localStorage.getItem('scgs_sync_last_pull') || null; } catch (e) {}
+    return pullAndMerge(since).then(function (changed) {
       var lastReload = 0;
       try { lastReload = parseInt(localStorage.getItem(RELOAD_KEY) || '0', 10) || 0; } catch (e) {}
       // 30 秒内最多自动刷新一次，避免多标签或合并抖动导致页面反复重载
@@ -456,9 +489,10 @@
         location.reload();
         return;
       }
-      return pushAll({ silent: true }).then(function () {
+      return pushAll({ silent: true, all: true }).then(function () {
         closePanel();
         bindFab();
+        startPoll();
         if (afterLogin) toast('已登录，开始同步');
       });
     }).catch(function (e) {
@@ -476,6 +510,26 @@
     else { fab.classList.remove('on'); txt.textContent = '登录同步'; }
   }
 
+  // 自动拉取：每 45 秒检查一次云端增量，有变化就自动刷新页面
+  function startPoll() {
+    stopPoll();
+    pollTimer = setInterval(function () {
+      if (!session || document.hidden) return;
+      var since = null;
+      try { since = localStorage.getItem('scgs_sync_last_pull') || null; } catch (e) {}
+      pullAndMerge(since).then(function (changed) {
+        if (!changed) return;
+        var lastReload = 0;
+        try { lastReload = parseInt(localStorage.getItem(RELOAD_KEY) || '0', 10) || 0; } catch (e) {}
+        if (Date.now() - lastReload < 30000) return;
+        try { localStorage.setItem(RELOAD_KEY, String(Date.now())); } catch (e) {}
+        toast('已获取其他设备的更新，3 秒后刷新…');
+        setTimeout(function () { location.reload(); }, 3000);
+      }).catch(function () {});
+    }, 45000);
+  }
+  function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
   /* ---------------- 启动 ---------------- */
   function boot() {
     injectUI();
@@ -483,8 +537,18 @@
     loadSession();
     bindFab();
 
-    // 已登录：进入页面先拉一次，保证看到的是最新数据
-    if (session) bootSync(false);
+    // 已登录：进入页面先拉一次，保证看到的是最新数据；之后定时增量拉取
+    if (session) {
+      bootSync(false);
+      startPoll();
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && session) {
+          var since = null;
+          try { since = localStorage.getItem('scgs_sync_last_pull') || null; } catch (e) {}
+          pullAndMerge(since).catch(function () {});
+        }
+      });
+    }
   }
 
   if (document.readyState === 'loading') {
