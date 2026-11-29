@@ -350,7 +350,7 @@ SUBJECT_CHAPTER_RULES["高数"] = [
     (["行列式", "矩阵", "线性方程", "向量", "特征值", "方阵", "可逆", "\\begin{pmatrix}", "\\begin{vmatrix}"], "09-线性代数"),
     (["定义域", "极限", "可导"], "01-函数与极限"),
 ]
-def guess_chapter(subject, topic, title, text):
+def guess_chapter(subject, topic, title, text, kaodian=""):
     """根据专题/标题/正文推断错题本「章节」字段。"""
     cmap = CHAPTER_MAP.get(subject, {})
     if topic in cmap:
@@ -365,6 +365,15 @@ def guess_chapter(subject, topic, title, text):
             hay = topic + " " + title + " " + text
             if any(k in hay for k in kws):
                 return chap
+    # 专题名无法映射时（如"站长错题"），退回按考点编号推断：仅用于高数前两章编号规则明确的部分
+    if subject == "高数" and kaodian:
+        mk = re.match(r"\s*(\d+)\s*-\s*(\d+)", kaodian)
+        if mk:
+            major, minor = int(mk.group(1)), int(mk.group(2))
+            if major == 1:
+                return "01-函数与极限"
+            if major == 2:
+                return "03-中值定理与导数应用" if minor >= 9 else "02-导数与微分"
     return DEFAULT_CHAPTER
 
 
@@ -1214,7 +1223,7 @@ def parse_tiku(path, subject):
     # 补齐章节映射 + 答案/解析缺省
     for it in items:
         text_for_chap = it["题目"] + " " + it["材料"] + " " + it["解析"] + " " + it["答案"]
-        it["章节"] = guess_chapter(subject, it["专题"], it["题目"], text_for_chap)
+        it["章节"] = guess_chapter(subject, it["专题"], it["题目"], text_for_chap, it.get("考点", ""))
         it["解析"] = it["解析"] or "（本题未附解析）"
         it["答案"] = it["答案"] or "见解析"
         if not it["选项"]:
