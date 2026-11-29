@@ -1260,11 +1260,11 @@ AI_HTML = r"""
   </div>
 </div>
 <style>
-#aiFab{position:fixed;right:16px;bottom:16px;width:52px;height:52px;border-radius:50%;
+#aiFab{position:fixed;right:16px;bottom:78px;width:52px;height:52px;border-radius:50%;
   background:linear-gradient(135deg,#4F7CF7,#6A5AF9);color:#fff;font-size:24px;
   display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:9999;
   box-shadow:0 4px 14px rgba(79,124,247,.4);-webkit-tap-highlight-color:transparent;user-select:none;}
-#aiPanel{position:fixed;right:16px;bottom:80px;width:min(360px,calc(100vw - 32px));height:min(480px,calc(100vh - 120px));
+#aiPanel{position:fixed;right:16px;bottom:144px;width:min(360px,calc(100vw - 32px));height:min(480px,calc(100vh - 120px));
   background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:9999;
   display:flex;flex-direction:column;overflow:hidden;border:1px solid #E4E3DD;}
 #aiHead{background:linear-gradient(135deg,#4F7CF7,#6A5AF9);color:#fff;padding:10px 14px;
@@ -1284,7 +1284,7 @@ AI_HTML = r"""
 #aiInput{flex:1;border:1px solid #D8D6CF;border-radius:10px;padding:8px 11px;font-size:14px;outline:none;min-width:0;}
 #aiInput:focus{border-color:#4F7CF7;}
 #aiSend{background:#4F7CF7;color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:14px;cursor:pointer;font-weight:600;}
-@media (max-width:480px){#aiPanel{right:8px;bottom:76px;width:calc(100vw - 16px);}}
+@media (max-width:480px){#aiPanel{right:8px;bottom:140px;width:calc(100vw - 16px);}}
 </style>
 <script>
 (function(){
@@ -2520,7 +2520,7 @@ def build_review(sub):
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129d"></script>' + "\n</body>")
     out = d / "复习页.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2534,7 +2534,7 @@ def build_wordcard(sub):
     html = (WORD_HTML
             .replace("__WORDS_JSON__", js_safe(items))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129d"></script>' + "\n</body>")
     out = d / "单词卡.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2581,7 +2581,7 @@ def build_wordbook(sub):
     html = (tpl
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129d"></script>' + "\n</body>")
     out = d / "单词本.html"
     out.write_text(html, encoding="utf-8")
     return words
@@ -2597,7 +2597,7 @@ def build_shengci(sub):
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__MANUAL_JSON__", js_safe(manual))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129d"></script>' + "\n</body>")
     out = d / "生词本.html"
     out.write_text(html, encoding="utf-8")
     return len(manual)
@@ -3404,7 +3404,7 @@ def build_tiku(sub, base_qid):
             .replace("__INDEX__", "../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../SCGSstudy/sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../SCGSstudy/sync.js?v=20261129d"></script>' + "\n</body>")
     out = d / "题库页.html"
     out.write_text(html, encoding="utf-8")
     return {"items": items, "out": out}
@@ -3453,7 +3453,7 @@ def build_index(per_subject, tiku_info):
             .replace("__WORD_CARDS__", word_cards)
             .replace("__DAILY_JSON__", js_safe(daily_data))
             .replace("__QUALITY_JSON__", js_safe(quality)))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="sync.js?v=20261129c"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="sync.js?v=20261129d"></script>' + "\n</body>")
     out = BASE / "index.html"
     out.write_text(html, encoding="utf-8")
 

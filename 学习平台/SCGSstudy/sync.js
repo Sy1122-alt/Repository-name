@@ -320,14 +320,13 @@
 
   /* ---------------- UI ---------------- */
   var CSS = ''
-    + '#syncFab{position:fixed;right:22px;bottom:78px;z-index:2147483000;display:flex;align-items:center;gap:6px;'
+    + '#syncFab{position:fixed;right:16px;bottom:16px;z-index:2147483000;display:flex;align-items:center;gap:6px;'
     + 'padding:10px 14px;border-radius:999px;border:1px solid #d7d5cc;background:#fff;color:#22304A;'
     + 'font:600 13px/1 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.12);'
     + 'cursor:pointer;white-space:nowrap;max-width:calc(100vw - 32px);}'
-    + '#syncFab.lift{bottom:142px;}'
-    + '#syncFab .dot{width:7px;height:7px;border-radius:50%;background:#c9c7bf;}'
+        + '#syncFab .dot{width:7px;height:7px;border-radius:50%;background:#c9c7bf;}'
     + '#syncFab.on .dot{background:#3aa675;}'
-    + '@media (max-width:480px){#syncFab{right:20px;padding:9px 12px;font-size:12px;}#syncFab.lift{bottom:142px;}}'
+    + '@media (max-width:480px){#syncFab{right:14px;padding:9px 12px;font-size:12px;}}'
     + '#syncMask{position:fixed;inset:0;background:rgba(20,22,26,.45);z-index:2147483001;display:none;}'
     + '#syncMask.show{display:block;}'
     + '#syncPanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,360px);'
@@ -361,7 +360,6 @@
     fab.id = 'syncFab';
     fab.innerHTML = '<span class="dot"></span><span id="syncFabText">同步</span>';
     fab.addEventListener('click', openPanel);
-    if (document.getElementById('subFab')) fab.classList.add('lift');
     document.body.appendChild(fab);
 
     var mask = document.createElement('div');
