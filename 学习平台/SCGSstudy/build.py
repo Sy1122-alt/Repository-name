@@ -2500,7 +2500,10 @@ def build_review(sub):
     katex_css = ""
     katex_js = ""
     if mode == "math":
-        katex_css = '<link rel="stylesheet" href="../../SCGSstudy/katex/katex.min.css">'
+        katex_css = ('<link rel="preload" as="script" href="../../SCGSstudy/katex/katex.min.js">'
+                 '<link rel="preload" as="font" type="font/woff2" crossorigin href="../../SCGSstudy/katex/fonts/KaTeX_Main-Regular.woff2">'
+                 '<link rel="preload" as="font" type="font/woff2" crossorigin href="../../SCGSstudy/katex/fonts/KaTeX_Math-Italic.woff2">'
+                 '<link rel="stylesheet" href="../../SCGSstudy/katex/katex.min.css">')
         katex_js = "../../SCGSstudy/katex/katex.min.js"
     # 题库精简数据（仅id+题目+选项），用于补全本地错题缺失的选项
     tiku_simple = [{"id": t["id"], "题目": t["题目"], "选项": t["选项"], "章节": t.get("章节", ""), "题型": t.get("题型", "")} for t in tiku_items]
@@ -2517,7 +2520,7 @@ def build_review(sub):
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
     out = d / "复习页.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2531,7 +2534,7 @@ def build_wordcard(sub):
     html = (WORD_HTML
             .replace("__WORDS_JSON__", js_safe(items))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
     out = d / "单词卡.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2578,7 +2581,7 @@ def build_wordbook(sub):
     html = (tpl
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
     out = d / "单词本.html"
     out.write_text(html, encoding="utf-8")
     return words
@@ -2594,7 +2597,7 @@ def build_shengci(sub):
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__MANUAL_JSON__", js_safe(manual))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
     out = d / "生词本.html"
     out.write_text(html, encoding="utf-8")
     return len(manual)
@@ -3378,7 +3381,10 @@ def build_tiku(sub, base_qid):
     katex_css = ""
     katex_js = ""
     if mode == "math":
-        katex_css = '<link rel="stylesheet" href="../SCGSstudy/katex/katex.min.css">'
+        katex_css = ('<link rel="preload" as="script" href="../SCGSstudy/katex/katex.min.js">'
+                 '<link rel="preload" as="font" type="font/woff2" crossorigin href="../SCGSstudy/katex/fonts/KaTeX_Main-Regular.woff2">'
+                 '<link rel="preload" as="font" type="font/woff2" crossorigin href="../SCGSstudy/katex/fonts/KaTeX_Math-Italic.woff2">'
+                 '<link rel="stylesheet" href="../SCGSstudy/katex/katex.min.css">')
         katex_js = "../SCGSstudy/katex/katex.min.js"
     key_items = select_key_questions(sub["name"], items)
     html = (TIKU_HTML
@@ -3394,7 +3400,7 @@ def build_tiku(sub, base_qid):
             .replace("__INDEX__", "../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="../SCGSstudy/sync.js?v=20261129b"></script>' + "\n</body>")
     out = d / "题库页.html"
     out.write_text(html, encoding="utf-8")
     return {"items": items, "out": out}
@@ -3443,7 +3449,7 @@ def build_index(per_subject, tiku_info):
             .replace("__WORD_CARDS__", word_cards)
             .replace("__DAILY_JSON__", js_safe(daily_data))
             .replace("__QUALITY_JSON__", js_safe(quality)))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="sync.js?v=20261129b"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script defer src="sync.js?v=20261129b"></script>' + "\n</body>")
     out = BASE / "index.html"
     out.write_text(html, encoding="utf-8")
 
