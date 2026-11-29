@@ -2765,11 +2765,8 @@ __KATEX_CSS__
 
 <script src="__KATEX_JS__"></script>
 <script>
-window.__TIKU__ = __TIKU_JSON__;
-window.__KEY_ITEMS__ = __KEY_JSON__;
 window.__TIKU_META__ = {baseQid: __BASE_QID_VAL__};
-try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_sync&&_sync["__SUBJECT__"]&&_sync["__SUBJECT__"].tiku){window.__TIKU__=_sync["__SUBJECT__"].tiku;}}catch(e){}
-(function(){
+function bootTiku(){
   "use strict";
   var MATH = __MATH_MODE__;
   var SUBJECT = "__SUBJECT__";
@@ -3369,6 +3366,55 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   });
   // 初始
   setMode("shuffle");
+}
+
+/* ---- 题库数据：外置 JSON 异步加载（HTML 只保留骨架，数据可缓存） ---- */
+(function(){
+  var SUBJECT_NAME="__SUBJECT__";
+  var VER="__DATA_VER__";
+  var loadEl=null, started=false;
+  function showLoading(){
+    if(loadEl) return;
+    loadEl=document.createElement("div");
+    loadEl.id="tikuLoading";
+    loadEl.textContent="题库加载中…";
+    loadEl.style.cssText="position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;"
+      +"background:rgba(23,28,38,.9);color:#fff;padding:8px 18px;border-radius:999px;"
+      +"font-size:13px;letter-spacing:.5px;box-shadow:0 6px 18px rgba(0,0,0,.18);white-space:nowrap;";
+    document.body.appendChild(loadEl);
+  }
+  function fail(msg){
+    if(!loadEl) showLoading();
+    loadEl.textContent=msg;
+    loadEl.style.background="#b4433c";
+  }
+  function start(d){
+    if(started) return;
+    if(!d||!d.items||!d.items.length){ fail("题库数据为空，请重新运行 build.py"); return; }
+    started=true;
+    window.__TIKU__=d.items;
+    window.__KEY_ITEMS__=d.keyItems||[];
+    window.__TIKU_META__={baseQid:d.baseQid||(window.__TIKU_META__&&window.__TIKU_META__.baseQid)||1};
+    try{
+      var s=JSON.parse(localStorage.getItem("errorbook_sync")||"null");
+      if(s&&s[SUBJECT_NAME]&&s[SUBJECT_NAME].tiku){ window.__TIKU__=s[SUBJECT_NAME].tiku; }
+    }catch(e){}
+    if(loadEl&&loadEl.parentNode){ loadEl.parentNode.removeChild(loadEl); loadEl=null; }
+    bootTiku();
+  }
+  function loadScript(){
+    var sc=document.createElement("script");
+    sc.src="tiku_data.js?v="+VER;
+    sc.onload=function(){ start(window.__TIKU_DATA__); };
+    sc.onerror=function(){ fail("题库数据加载失败，请刷新重试"); };
+    document.body.appendChild(sc);
+  }
+  showLoading();
+  if(location.protocol==="file:"||!window.fetch||!window.Promise){ loadScript(); return; }
+  fetch("tiku.json?v="+VER,{credentials:"omit"}).then(function(r){
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  }).then(start).catch(function(){ if(!started) loadScript(); });
 })();
 </script>
 </body>
@@ -3391,12 +3437,22 @@ def build_tiku(sub, base_qid):
                  '<link rel="stylesheet" href="../SCGSstudy/katex/katex.min.css">')
         katex_js = "../SCGSstudy/katex/katex.min.js"
     key_items = select_key_questions(sub["name"], items)
+    # —— 题库数据外置：页面只留骨架，题目按需异步读取 ——
+    # tiku.json  标准 JSON（供 fetch 使用，可被浏览器/CDN 缓存）
+    # tiku_data.js 同样内容的 JS 包装（双击本地文件打开时绕过 file:// 的 fetch 限制）
+    payload = {"subject": sub["name"], "baseQid": base_qid,
+               "items": items, "keyItems": key_items}
+    compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    import hashlib
+    data_ver = hashlib.sha1(compact.encode("utf-8")).hexdigest()[:10]
+    (d / "tiku.json").write_text(compact, encoding="utf-8")
+    (d / "tiku_data.js").write_text(
+        "window.__TIKU_DATA__=" + compact.replace("</", "<\\/") + ";\n", encoding="utf-8")
     html = (TIKU_HTML
-            .replace("__KEY_JSON__", js_safe(key_items))
             .replace("__LABEL__", sub["label"])
             .replace("__COLOR__", sub["color"])
             .replace("__SUBJECT__", sub["name"])
-            .replace("__TIKU_JSON__", js_safe(items))
+            .replace("__DATA_VER__", data_ver)
             .replace("__BASE_QID_VAL__", str(base_qid))
             .replace("__SUBJECT___tiku", sub["name"] + "_tiku")
             .replace("__KATEX_CSS__", katex_css)
