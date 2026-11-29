@@ -258,11 +258,14 @@
 
   /* ---------------- UI ---------------- */
   var CSS = ''
-    + '#syncFab{position:fixed;right:16px;bottom:78px;z-index:2147483000;display:flex;align-items:center;gap:6px;'
-    + 'padding:9px 14px;border-radius:999px;border:1px solid #d7d5cc;background:#fff;color:#22304A;'
-    + 'font:600 13px/1 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.12);cursor:pointer;}'
+    + '#syncFab{position:fixed;right:22px;bottom:78px;z-index:2147483000;display:flex;align-items:center;gap:6px;'
+    + 'padding:10px 14px;border-radius:999px;border:1px solid #d7d5cc;background:#fff;color:#22304A;'
+    + 'font:600 13px/1 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.12);'
+    + 'cursor:pointer;white-space:nowrap;max-width:calc(100vw - 32px);}'
+    + '#syncFab.lift{bottom:142px;}'
     + '#syncFab .dot{width:7px;height:7px;border-radius:50%;background:#c9c7bf;}'
     + '#syncFab.on .dot{background:#3aa675;}'
+    + '@media (max-width:480px){#syncFab{right:20px;padding:9px 12px;font-size:12px;}#syncFab.lift{bottom:142px;}}'
     + '#syncMask{position:fixed;inset:0;background:rgba(20,22,26,.45);z-index:2147483001;display:none;}'
     + '#syncMask.show{display:block;}'
     + '#syncPanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,360px);'
@@ -281,10 +284,11 @@
     + '#syncPanel button.link{flex:0 0 auto;border:0;background:none;color:#6B7280;font-weight:400;text-decoration:underline;padding:0;margin-top:6px;font-size:12px;}'
     + '#syncPanel .me{font-size:13px;color:#33475C;margin-bottom:12px;word-break:break-all;}'
     + '#syncPanel .me b{color:#1A1B1C;}'
-    + '#syncToast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(34,48,74,.94);color:#fff;'
+    + '#syncToast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:rgba(34,48,74,.94);color:#fff;'
     + 'padding:9px 16px;border-radius:999px;font:13px/1.4 -apple-system,"PingFang SC",sans-serif;z-index:2147483003;'
     + 'opacity:0;pointer-events:none;transition:opacity .2s;max-width:86vw;text-align:center;}'
-    + '#syncToast.show{opacity:1;}';
+    + '#syncToast.show{opacity:1;}'
+    + '@media (max-width:480px){#syncToast{top:10px;font-size:12px;}}';
 
   function injectUI() {
     var style = document.createElement('style');
@@ -295,6 +299,7 @@
     fab.id = 'syncFab';
     fab.innerHTML = '<span class="dot"></span><span id="syncFabText">同步</span>';
     fab.addEventListener('click', openPanel);
+    if (document.getElementById('subFab')) fab.classList.add('lift');
     document.body.appendChild(fab);
 
     var mask = document.createElement('div');
