@@ -1032,7 +1032,9 @@ def parse_tiku(path, subject):
                     cur["专题"] = topic
                 # 推断考点（仅高数）
                 if subject == "高数" and not cur.get("考点"):
-                    text_for_kd = cur.get("题目", "") + " " + cur.get("材料", "") + " " + cur.get("解析", "") + " " + cur.get("答案", "")
+                    text_for_kd = (cur.get("题目", "") + " " + cur.get("材料", "") + " "
+                                   + " ".join(cur.get("选项") or []) + " "
+                                   + cur.get("解析", "") + " " + cur.get("答案", ""))
                     cur["考点"] = guess_kaodian(subject, cur.get("题目", ""), text_for_kd)
                 items.append(cur)
             cur = None
