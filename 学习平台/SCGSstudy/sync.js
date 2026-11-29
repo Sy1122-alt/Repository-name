@@ -26,6 +26,7 @@
   var SESSION_KEY = 'scgs_sync_session_v1';
   var LAST_KEY = 'scgs_sync_last_at';
   var BOOT_KEY = 'scgs_sync_booted';
+  var RELOAD_KEY = 'scgs_sync_reload_at';
   var SUBJECTS = ['高数', '计算机', '英语'];
   var SUFFIXES = ['_cuowuji_v2', '_errorbook_local', '_errorbook_deleted', '_errorbook_deleted_all', '_tiku_v1'];
 
@@ -140,6 +141,15 @@
   }
   function ensureToken() {
     if (!session) return Promise.reject(new Error('未登录'));
+    // 多标签页共享 localStorage：别的标签已刷新过 token 就先复用，避免重复刷新互相踢下线
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
+    if (stored && stored.access_token && stored.access_token !== session.access_token) {
+      if (!stored.expires_at || Date.now() < stored.expires_at - 60000) {
+        session = stored;
+        return Promise.resolve(session);
+      }
+    }
     if (session.expires_at && Date.now() < session.expires_at - 60000) return Promise.resolve(session);
     return refresh().catch(function (e) {
       clearSession();
@@ -172,6 +182,19 @@
     return local;
   }
 
+  // 与键顺序无关的稳定序列化，避免只因对象键顺序不同就判定“有变化”
+  function stableStr(v) {
+    if (v === undefined) return 'u';
+    if (v === null) return 'n';
+    if (Array.isArray(v)) return '[' + v.map(stableStr).join(',') + ']';
+    if (typeof v === 'object') {
+      return '{' + Object.keys(v).sort().map(function (k) {
+        return JSON.stringify(k) + ':' + stableStr(v[k]);
+      }).join(',') + '}';
+    }
+    return JSON.stringify(v);
+  }
+
   function readLocal(key) {
     try {
       var raw = localStorage.getItem(key);
@@ -192,7 +215,7 @@
         if (!row || !row.data_key || WHITELIST.indexOf(row.data_key) < 0) return;
         var local = readLocal(row.data_key);
         var merged = mergeValue(local, row.value);
-        if (JSON.stringify(merged) !== JSON.stringify(local)) {
+        if (stableStr(merged) !== stableStr(local)) {
           writeLocal(row.data_key, merged);
           changed = true;
         }
@@ -417,8 +440,11 @@
   // 登录后：拉取合并 → 有变化则刷新一次页面 → 再全量推送
   function bootSync(afterLogin) {
     return pullAndMerge().then(function (changed) {
-      if (changed && !sessionStorage.getItem(BOOT_KEY)) {
-        try { sessionStorage.setItem(BOOT_KEY, '1'); } catch (e) {}
+      var lastReload = 0;
+      try { lastReload = parseInt(localStorage.getItem(RELOAD_KEY) || '0', 10) || 0; } catch (e) {}
+      // 30 秒内最多自动刷新一次，避免多标签或合并抖动导致页面反复重载
+      if (changed && Date.now() - lastReload > 30000) {
+        try { localStorage.setItem(RELOAD_KEY, String(Date.now())); } catch (e) {}
         location.reload();
         return;
       }
@@ -450,11 +476,7 @@
     bindFab();
 
     // 已登录：进入页面先拉一次，保证看到的是最新数据
-    if (session) {
-      bootSync(false).then(function () {
-        try { sessionStorage.removeItem(BOOT_KEY); } catch (e) {}
-      });
-    }
+    if (session) bootSync(false);
   }
 
   if (document.readyState === 'loading') {
