@@ -37800,8 +37800,9 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   var BASE_QID = parseInt((window.__TIKU_META__&&window.__TIKU_META__.baseQid)||1,10);
   var storeKey = "计算机_tiku_v1";
   var done={}, basket=[], nextId=BASE_QID;
-  try{ var saved=JSON.parse(localStorage.getItem(storeKey)||"{}")||{}; done=saved.dn||{}; basket=saved.bk||[]; nextId=saved.nx||BASE_QID; }catch(e){}
+  try{ var saved=JSON.parse(localStorage.getItem(storeKey)||"{}")||{}; done=saved.dn||{}; basket=(function(a){var o={},r=[];(a||[]).forEach(function(v){var k=String(v);if(!o[k]){o[k]=1;r.push(v);}});return r;})(saved.bk||[]); nextId=saved.nx||BASE_QID; }catch(e){}
   function save(){ try{ localStorage.setItem(storeKey, JSON.stringify({dn:done,bk:basket,nx:nextId})); }catch(e){} }
+  if(saved.bk && basket.length!==saved.bk.length) save();  // 历史重复数据：读入去重后立刻写回
 
   function $(id){ return document.getElementById(id); }
   function escHtml(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -38045,11 +38046,14 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
     var box=$("basketList");
     if(!basket.length){ box.innerHTML='<span style="color:var(--sub)">暂无错题。做题时点「做错了·记入错题」即可入篮。</span>'; return; }
     var html="";
-    basket.forEach(function(id){
-      var it=null; ALL.forEach(function(x){ if(x.id===id) it=x; });
+    var byId={}; ALL.forEach(function(x){ byId[x.id]=x; });
+    var MAXB=60;
+    basket.slice(0,MAXB).forEach(function(id){
+      var it=byId[id];
       if(!it) return;
       html+='<div><span>'+escHtml((it["题型"]||"")+" · "+it["题目"]).replace(/<span>.*?<\/span>/g,"")+'</span><button data-rm="'+id+'">移除</button></div>';
     });
+    if(basket.length>MAXB) html+='<div style="color:var(--sub)">…还有 '+(basket.length-MAXB)+' 条未显示</div>';
     box.innerHTML=html;
     box.querySelectorAll("button[data-rm]").forEach(function(b){
       b.addEventListener("click",function(){ basket=basket.filter(function(x){return x!==b.getAttribute("data-rm");}); save(); reload(); stats(); });

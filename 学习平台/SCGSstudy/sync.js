@@ -163,14 +163,22 @@
     if (local === undefined || local === null) return cloud;
     if (cloud === undefined || cloud === null) return local;
     if (Array.isArray(local) && Array.isArray(cloud)) {
-      var map = {}, noId = [];
-      cloud.forEach(function (x) {
-        if (x && x.id !== undefined && x.id !== null) map[x.id] = x;
-        else if (x !== undefined) noId.push(x);
-      });
+      var map = {}, noId = [], seen = {};
+      function addNoId(x) {
+        if (x === undefined) return;
+        var k = stableStr(x);
+        if (seen[k]) return;
+        seen[k] = 1;
+        noId.push(x);
+      }
+      // 先本地，后云端补充；无 id 的元素按内容去重，避免重复合并导致数组无限膨胀
       local.forEach(function (x) {
-        if (x && x.id !== undefined && x.id !== null) map[x.id] = x; // 同 id 用本地
-        else if (x !== undefined) noId.push(x);
+        if (x && x.id !== undefined && x.id !== null) map[x.id] = x;
+        else addNoId(x);
+      });
+      cloud.forEach(function (x) {
+        if (x && x.id !== undefined && x.id !== null) { if (!map[x.id]) map[x.id] = x; }
+        else addNoId(x);
       });
       return Object.keys(map).length ? Object.keys(map).map(function (k) { return map[k]; }).concat(noId) : noId;
     }
