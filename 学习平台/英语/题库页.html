@@ -16649,6 +16649,8 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   function fracIt(x){
     // 全角数字/斜杠先转半角（导入的题常见全角写法）
     x=x.replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); }).replace(/／/g,"/");
+    // KaTeX 不支持的反三角命令兜底（arccot/arcsec/arccsc → \operatorname{}）
+    x=String(x).replace(/\\arccot/g,"\\operatorname{arccot}").replace(/\\arcsec/g,"\\operatorname{arcsec}").replace(/\\arccsc/g,"\\operatorname{arccsc}");
     // unicode 上下标转 KaTeX（组合成花括号上标，防渲染报错红显）：3ⁿ⁺¹ → 3^{n+1}
     var sup={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','ⁿ':'n','ⁱ':'i','⁺':'+','⁻':'-'};
     x=x.replace(/([0-9a-zA-Z\)\]\}])[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ⁺⁻]+/g, function(m,base){
@@ -16684,7 +16686,23 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
         return '<code style="background:rgba(0,0,0,0.06);border-radius:4px;padding:1px 6px;font-family:Consolas,Monaco,monospace;font-size:0.9em;color:#B44244;white-space:pre-wrap;word-break:break-all;">'+(codes[+i]||"")+'</code>';
       });
     }
-    if(!MATH || typeof katex==="undefined") return restoreXls(restore(t));
+    // 保护已有公式：先占位，避免下面的裸分数替换把 $ 配对拆坏（否则整段公式会变成红色原码）
+    var maths=[];
+    t=t.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, function(_,d,i){
+      maths.push({d:(d!==undefined), b:(d!==undefined?d:i)});
+      return "\u0000MATH"+(maths.length-1)+"\u0000";
+    });
+    function restoreMaths(t, render){
+      return t.replace(/\u0000MATH(\d+)\u0000/g, function(_,i){
+        var b=maths[+i]; if(!b) return "";
+        if(!render) return (b.d?"$$":"$")+b.b+(b.d?"$$":"$");
+        try{
+          var html=katex.renderToString(fracIt(unesc(b.b)),{displayMode:b.d,throwOnError:false});
+          return b.d?('<div class="math-inline" style="margin:6px 0;">'+html+'</div>'):('<span class="math-inline">'+html+'</span>');
+        }catch(e){ return '<span>'+unesc(b.b)+'</span>'; }
+      });
+    }
+    if(!MATH || typeof katex==="undefined") return restoreMaths(restoreXls(restore(t)), false);
     function unesc(x){ return x.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/&quot;/g,'"'); }
     try{
       // 裸分数（未写$）自动包成数学块，渲染为分数横线（覆盖数字/数字、括号/数字、字母/数字、表达式/括号等导入题常见写法）
@@ -16703,10 +16721,8 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
       t=t.replace(/(?<![\d\/a-zA-Z])(\d{1,3}[a-z])\/(\d{1,3}(?:\.\d+)?)(?![\d\/a-zA-Z])/g, "$$\\frac{$1}{$2}$$");
       t=t.replace(/(?<![\d\/a-zA-Z])([0-9a-zA-Z][0-9a-zA-Z^+*\-.]{0,12})\/(\([^()]*\))(?![\d\/a-zA-Z])/g, "$$\\frac{$1}{$2}$$");
       t=t.replace(/(\d{1,3})\/([a-z]+[0-9]*\([^()]*\)[a-z0-9^+*\-.]{0,12})(?![\d\/a-zA-Z])/g, "$$\\frac{$1}{$2}$$");
-      t=t.replace(/\$\$([\s\S]+?)\$\$/g,function(_,x){ return '<div class="math-inline" style="margin:6px 0;">'+katex.renderToString(fracIt(unesc(x)),{displayMode:true,throwOnError:false})+'</div>'; });
-      t=t.replace(/\$([^$\n]+?)\$/g,function(_,x){ return '<span class="math-inline">'+katex.renderToString(fracIt(unesc(x)),{displayMode:false,throwOnError:false})+'</span>'; });
     }catch(e){}
-    return restoreXls(restore(t));
+    return restoreMaths(restoreXls(restore(t)), true);
   }
   // 英语刷题：把文本中的英文单词标记为可点击，点击加入生词本
   var SHENGCI_KEY="yingyu_shengci_v1";
@@ -17570,6 +17586,6 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   });
 })();
 </script>
-
+<script src="../SCGSstudy/sync.js"></script>
 </body>
 </html>

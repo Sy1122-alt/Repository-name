@@ -1,0 +1,467 @@
+/* 学习平台 · 三端同步（Supabase）
+ *
+ * 用法：页面里引入本文件即可，右下角会出现「同步」按钮。
+ * 未登录时只读写本机 localStorage；登录后自动把学习数据同步到云端。
+ *
+ * 设计约定（为以后换 Cloudflare 后端留路）：
+ *   - 后端只提供「登录 / 拉取 / 推送」，数据一律是 {数据键: JSON} 的形式；
+ *   - 页面业务代码不直接碰云端，只读写 localStorage，由本文件负责同步；
+ *   - 换后端时只需替换本文件里的 request() 和登录三个函数，业务代码不用动。
+ */
+(function () {
+  'use strict';
+
+  /* ====== 需要填的两项（Supabase 项目设置 → API 里复制） ====== */
+  var SUPABASE_URL = 'https://baojrpyhehjvngwoexhf.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_TaM6gkA0RmuXPR6U_HLFPQ_UgFXPS-l';
+  /* ========================================================== */
+
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    // 还没填配置时静默退出，不影响原页面
+    return;
+  }
+  var BASE = SUPABASE_URL.replace(/\/+$/, '');
+  var ANON = SUPABASE_ANON_KEY;
+
+  var SESSION_KEY = 'scgs_sync_session_v1';
+  var LAST_KEY = 'scgs_sync_last_at';
+  var BOOT_KEY = 'scgs_sync_booted';
+  var SUBJECTS = ['高数', '计算机', '英语'];
+  var SUFFIXES = ['_cuowuji_v2', '_errorbook_local', '_errorbook_deleted', '_errorbook_deleted_all', '_tiku_v1'];
+
+  // 参与同步的本地数据键（学习数据，不含题库本体）
+  var WHITELIST = ['yingyu_shengci_v1', 'yingyu_wordbook_v1', 'yingyu_cloze_full'];
+  SUBJECTS.forEach(function (s) {
+    SUFFIXES.forEach(function (k) { WHITELIST.push(s + k); });
+  });
+
+  var session = null;   // {access_token, refresh_token, expires_at, user:{id,email}}
+  var syncing = false;
+  var pushTimer = null;
+
+  /* ---------------- 基础工具 ---------------- */
+  function log() {
+    try { console.log.apply(console, ['[同步]'].concat([].slice.call(arguments))); } catch (e) {}
+  }
+  function isObj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
+  function nowIso() { return new Date().toISOString(); }
+
+  function loadSession() {
+    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { session = null; }
+    return session;
+  }
+  function saveSession(s) {
+    session = s;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+  function clearSession() {
+    session = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+  function token() { return session && session.access_token; }
+
+  /* ---------------- 网络请求 ---------------- */
+  function request(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({
+      'apikey': ANON,
+      'Content-Type': 'application/json'
+    }, opts.headers || {});
+    if (token()) headers['Authorization'] = 'Bearer ' + token();
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 20000);
+    return fetch(BASE + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body,
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+        if (!r.ok) {
+          var msg = (data && (data.msg || data.message || data.error_description || data.error)) || ('HTTP ' + r.status);
+          var err = new Error(msg);
+          err.status = r.status;
+          throw err;
+        }
+        return data;
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
+    });
+  }
+
+  /* ---------------- 登录 ---------------- */
+  function signUp(email, password) {
+    return request('/auth/v1/signup', {
+      method: 'POST',
+      body: JSON.stringify({ email: email, password: password })
+    });
+  }
+  function signIn(email, password) {
+    return request('/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      body: JSON.stringify({ email: email, password: password })
+    }).then(function (data) {
+      if (!data || !data.access_token) throw new Error('登录失败，请检查邮箱和密码');
+      saveSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+        user: data.user || {}
+      });
+      return session;
+    });
+  }
+  function signOut() {
+    var t = token();
+    clearSession();
+    if (!t) return Promise.resolve();
+    return request('/auth/v1/logout', { method: 'POST' }).catch(function () {});
+  }
+  function refresh() {
+    if (!session || !session.refresh_token) return Promise.resolve(null);
+    return request('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    }).then(function (data) {
+      if (!data || !data.access_token) throw new Error('登录已过期');
+      saveSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || session.refresh_token,
+        expires_at: Date.now() + (data.expires_in || 3600) * 1000,
+        user: data.user || session.user
+      });
+      return session;
+    });
+  }
+  function ensureToken() {
+    if (!session) return Promise.reject(new Error('未登录'));
+    if (session.expires_at && Date.now() < session.expires_at - 60000) return Promise.resolve(session);
+    return refresh().catch(function (e) {
+      clearSession();
+      throw e;
+    });
+  }
+
+  /* ---------------- 合并策略 ---------------- */
+  // 对象递归合并；数组按 id 并集（本地同 id 优先）；其余本地优先。
+  function mergeValue(local, cloud) {
+    if (local === undefined || local === null) return cloud;
+    if (cloud === undefined || cloud === null) return local;
+    if (Array.isArray(local) && Array.isArray(cloud)) {
+      var map = {}, noId = [];
+      cloud.forEach(function (x) {
+        if (x && x.id !== undefined && x.id !== null) map[x.id] = x;
+        else if (x !== undefined) noId.push(x);
+      });
+      local.forEach(function (x) {
+        if (x && x.id !== undefined && x.id !== null) map[x.id] = x; // 同 id 用本地
+        else if (x !== undefined) noId.push(x);
+      });
+      return Object.keys(map).length ? Object.keys(map).map(function (k) { return map[k]; }).concat(noId) : noId;
+    }
+    if (isObj(local) && isObj(cloud)) {
+      var out = Object.assign({}, cloud);
+      Object.keys(local).forEach(function (k) { out[k] = mergeValue(local[k], cloud[k]); });
+      return out;
+    }
+    return local;
+  }
+
+  function readLocal(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw === null ? undefined : JSON.parse(raw);
+    } catch (e) { return undefined; }
+  }
+  function writeLocal(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  /* ---------------- 拉取 + 合并 ---------------- */
+  function pullAndMerge() {
+    return ensureToken().then(function () {
+      return request('/rest/v1/study_sync?select=data_key,value,updated_at');
+    }).then(function (rows) {
+      var changed = false;
+      (rows || []).forEach(function (row) {
+        if (!row || !row.data_key || WHITELIST.indexOf(row.data_key) < 0) return;
+        var local = readLocal(row.data_key);
+        var merged = mergeValue(local, row.value);
+        if (JSON.stringify(merged) !== JSON.stringify(local)) {
+          writeLocal(row.data_key, merged);
+          changed = true;
+        }
+      });
+      return changed;
+    });
+  }
+
+  /* ---------------- 推送全部 ---------------- */
+  function pushAll(opts) {
+    opts = opts || {};
+    if (!session || syncing) return Promise.resolve(false);
+    syncing = true;
+    var rows = [];
+    WHITELIST.forEach(function (key) {
+      var v = readLocal(key);
+      if (v === undefined) return;
+      rows.push({ user_id: session.user.id, data_key: key, value: v, updated_at: nowIso() });
+    });
+    if (!rows.length) { syncing = false; return Promise.resolve(true); }
+    return ensureToken().then(function () {
+      return request('/rest/v1/study_sync?on_conflict=user_id,data_key', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(rows)
+      });
+    }).then(function () {
+      try { localStorage.setItem(LAST_KEY, nowIso()); } catch (e) {}
+      syncing = false;
+      bindFab();
+      if (!opts.silent) toast('已同步到云端');
+      return true;
+    }).catch(function (e) {
+      syncing = false;
+      bindFab();
+      if (e && e.status === 401) { clearSession(); toast('登录已过期，请重新登录'); }
+      else if (!opts.silent) toast('同步失败：' + (e && e.message ? e.message : '网络异常'));
+      return false;
+    });
+  }
+
+  function schedulePush() {
+    if (!session) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { pushAll({ silent: true }); }, 1500);
+  }
+
+  /* ---------------- 拦截本地写入，自动推送 ---------------- */
+  function hookStorage() {
+    try {
+      var origSet = localStorage.setItem.bind(localStorage);
+      var origRemove = localStorage.removeItem.bind(localStorage);
+      localStorage.setItem = function (k, v) {
+        origSet(k, v);
+        if (WHITELIST.indexOf(k) >= 0) schedulePush();
+      };
+      localStorage.removeItem = function (k) {
+        origRemove(k);
+        if (WHITELIST.indexOf(k) >= 0) schedulePush();
+      };
+    } catch (e) {}
+  }
+
+  /* ---------------- UI ---------------- */
+  var CSS = ''
+    + '#syncFab{position:fixed;right:16px;bottom:78px;z-index:2147483000;display:flex;align-items:center;gap:6px;'
+    + 'padding:9px 14px;border-radius:999px;border:1px solid #d7d5cc;background:#fff;color:#22304A;'
+    + 'font:600 13px/1 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.12);cursor:pointer;}'
+    + '#syncFab .dot{width:7px;height:7px;border-radius:50%;background:#c9c7bf;}'
+    + '#syncFab.on .dot{background:#3aa675;}'
+    + '#syncMask{position:fixed;inset:0;background:rgba(20,22,26,.45);z-index:2147483001;display:none;}'
+    + '#syncMask.show{display:block;}'
+    + '#syncPanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,360px);'
+    + 'background:#fff;border-radius:16px;padding:20px 20px 16px;z-index:2147483002;display:none;'
+    + 'font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1A1B1C;box-shadow:0 18px 50px rgba(0,0,0,.2);}'
+    + '#syncPanel.show{display:block;}'
+    + '#syncPanel h3{font-size:16px;margin:0 0 4px;}'
+    + '#syncPanel .tip{font-size:12px;color:#6B7280;margin-bottom:14px;}'
+    + '#syncPanel input{width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:10px;'
+    + 'border:1px solid #d7d5cc;border-radius:10px;font-size:14px;outline:none;}'
+    + '#syncPanel input:focus{border-color:#22304A;}'
+    + '#syncPanel .row{display:flex;gap:10px;}'
+    + '#syncPanel button{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #d7d5cc;background:#fff;'
+    + 'font-size:14px;font-weight:600;cursor:pointer;}'
+    + '#syncPanel button.primary{background:#22304A;color:#fff;border-color:#22304A;}'
+    + '#syncPanel button.link{flex:0 0 auto;border:0;background:none;color:#6B7280;font-weight:400;text-decoration:underline;padding:0;margin-top:6px;font-size:12px;}'
+    + '#syncPanel .me{font-size:13px;color:#33475C;margin-bottom:12px;word-break:break-all;}'
+    + '#syncPanel .me b{color:#1A1B1C;}'
+    + '#syncToast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(34,48,74,.94);color:#fff;'
+    + 'padding:9px 16px;border-radius:999px;font:13px/1.4 -apple-system,"PingFang SC",sans-serif;z-index:2147483003;'
+    + 'opacity:0;pointer-events:none;transition:opacity .2s;max-width:86vw;text-align:center;}'
+    + '#syncToast.show{opacity:1;}';
+
+  function injectUI() {
+    var style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+
+    var fab = document.createElement('button');
+    fab.id = 'syncFab';
+    fab.innerHTML = '<span class="dot"></span><span id="syncFabText">同步</span>';
+    fab.addEventListener('click', openPanel);
+    document.body.appendChild(fab);
+
+    var mask = document.createElement('div');
+    mask.id = 'syncMask';
+    mask.addEventListener('click', closePanel);
+    document.body.appendChild(mask);
+
+    var panel = document.createElement('div');
+    panel.id = 'syncPanel';
+    document.body.appendChild(panel);
+
+    var toastEl = document.createElement('div');
+    toastEl.id = 'syncToast';
+    document.body.appendChild(toastEl);
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('syncToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function openPanel() {
+    var panel = document.getElementById('syncPanel');
+    var mask = document.getElementById('syncMask');
+    mask.classList.add('show');
+    panel.classList.add('show');
+    renderPanel();
+  }
+  function closePanel() {
+    document.getElementById('syncPanel').classList.remove('show');
+    document.getElementById('syncMask').classList.remove('show');
+  }
+
+  function renderPanel() {
+    var panel = document.getElementById('syncPanel');
+    if (session) {
+      var email = (session.user && session.user.email) || '已登录';
+      var last = '';
+      try { last = localStorage.getItem(LAST_KEY) || ''; } catch (e) {}
+      panel.innerHTML = ''
+        + '<h3>云端同步</h3>'
+        + '<div class="me">当前账号：<b>' + escapeHtml(email) + '</b><br>'
+        + (last ? '上次同步：' + escapeHtml(last.replace('T', ' ').slice(0, 19)) : '尚未同步')
+        + '</div>'
+        + '<div class="row"><button class="primary" id="syncNow">立即同步</button>'
+        + '<button id="syncOut">退出</button></div>';
+      panel.querySelector('#syncNow').addEventListener('click', function () {
+        var btn = this; btn.textContent = '同步中…'; btn.disabled = true;
+        pullAndMerge().then(function () { return pushAll(); }).then(function () {
+          btn.textContent = '立即同步'; btn.disabled = false;
+          bindFab();
+        });
+      });
+      panel.querySelector('#syncOut').addEventListener('click', function () {
+        signOut().then(function () { closePanel(); bindFab(); toast('已退出，本地数据保留'); });
+      });
+    } else {
+      panel.innerHTML = ''
+        + '<h3>登录 / 注册</h3>'
+        + '<div class="tip">登录后，错题、进度、生词会在电脑、平板、手机间自动同步。数据只存在你自己的云端空间。</div>'
+        + '<input id="syncEmail" type="email" placeholder="邮箱" autocomplete="username">'
+        + '<input id="syncPwd" type="password" placeholder="密码（至少 6 位）" autocomplete="current-password">'
+        + '<div class="row"><button class="primary" id="syncIn">登录</button>'
+        + '<button id="syncUp">注册</button></div>'
+        + '<button class="link" id="syncClose">先不用账号</button>';
+      panel.querySelector('#syncClose').addEventListener('click', closePanel);
+      panel.querySelector('#syncIn').addEventListener('click', function () { doAuth(false); });
+      panel.querySelector('#syncUp').addEventListener('click', function () { doAuth(true); });
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function doAuth(isSignUp) {
+    var email = (document.getElementById('syncEmail').value || '').trim();
+    var pwd = (document.getElementById('syncPwd').value || '').trim();
+    if (!email || email.indexOf('@') < 1 || email.indexOf('@') === email.length - 1) return toast('请填写有效邮箱');
+    if (pwd.length < 6) return toast('密码至少 6 位');
+    var btn = isSignUp ? document.getElementById('syncUp') : document.getElementById('syncIn');
+    btn.disabled = true; var old = btn.textContent; btn.textContent = isSignUp ? '注册中…' : '登录中…';
+
+    var p = isSignUp ? signUp(email, pwd) : signIn(email, pwd);
+    p.then(function (res) {
+      if (isSignUp) {
+        // 若项目开了“确认邮箱”，注册后不会直接给 token
+        if (res && (res.access_token || (res.session && res.session.access_token))) {
+          if (res.session && res.session.access_token) {
+            saveSession({
+              access_token: res.session.access_token,
+              refresh_token: res.session.refresh_token,
+              expires_at: Date.now() + (res.session.expires_in || 3600) * 1000,
+              user: res.session.user || res.user || {}
+            });
+          }
+          return bootSync(true);
+        }
+        toast('注册成功，请到邮箱点确认链接后再登录');
+        btn.disabled = false; btn.textContent = old;
+        return;
+      }
+      return bootSync(true);
+    }).catch(function (e) {
+      toast((isSignUp ? '注册失败：' : '登录失败：') + (e && e.message ? e.message : '网络异常'));
+      btn.disabled = false; btn.textContent = old;
+    });
+  }
+
+  // 登录后：拉取合并 → 有变化则刷新一次页面 → 再全量推送
+  function bootSync(afterLogin) {
+    return pullAndMerge().then(function (changed) {
+      if (changed && !sessionStorage.getItem(BOOT_KEY)) {
+        try { sessionStorage.setItem(BOOT_KEY, '1'); } catch (e) {}
+        location.reload();
+        return;
+      }
+      return pushAll({ silent: true }).then(function () {
+        closePanel();
+        bindFab();
+        if (afterLogin) toast('已登录，开始同步');
+      });
+    }).catch(function (e) {
+      if (e && e.status === 401) clearSession();
+      toast('同步失败：' + (e && e.message ? e.message : '网络异常'));
+      bindFab();
+    });
+  }
+
+  function bindFab() {
+    var fab = document.getElementById('syncFab');
+    var txt = document.getElementById('syncFabText');
+    if (!fab) return;
+    if (session) { fab.classList.add('on'); txt.textContent = '已同步'; }
+    else { fab.classList.remove('on'); txt.textContent = '登录同步'; }
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function boot() {
+    injectUI();
+    hookStorage();
+    loadSession();
+    bindFab();
+
+    // 已登录：进入页面先拉一次，保证看到的是最新数据
+    if (session) {
+      bootSync(false).then(function () {
+        try { sessionStorage.removeItem(BOOT_KEY); } catch (e) {}
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  // 暴露给页面（调试用）
+  window.SCGS_SYNC = {
+    signIn: signIn, signUp: signUp, signOut: signOut,
+    pull: pullAndMerge, push: pushAll,
+    user: function () { return session && session.user; }
+  };
+})();

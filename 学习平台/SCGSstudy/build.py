@@ -2517,7 +2517,7 @@ def build_review(sub):
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js"></script>' + "\n</body>")
     out = d / "复习页.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2531,7 +2531,7 @@ def build_wordcard(sub):
     html = (WORD_HTML
             .replace("__WORDS_JSON__", js_safe(items))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js"></script>' + "\n</body>")
     out = d / "单词卡.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2578,7 +2578,7 @@ def build_wordbook(sub):
     html = (tpl
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js"></script>' + "\n</body>")
     out = d / "单词本.html"
     out.write_text(html, encoding="utf-8")
     return words
@@ -2594,7 +2594,7 @@ def build_shengci(sub):
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__MANUAL_JSON__", js_safe(manual))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../../SCGSstudy/sync.js"></script>' + "\n</body>")
     out = d / "生词本.html"
     out.write_text(html, encoding="utf-8")
     return len(manual)
@@ -3394,7 +3394,7 @@ def build_tiku(sub, base_qid):
             .replace("__INDEX__", "../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="../SCGSstudy/sync.js"></script>' + "\n</body>")
     out = d / "题库页.html"
     out.write_text(html, encoding="utf-8")
     return {"items": items, "out": out}
@@ -3443,7 +3443,7 @@ def build_index(per_subject, tiku_info):
             .replace("__WORD_CARDS__", word_cards)
             .replace("__DAILY_JSON__", js_safe(daily_data))
             .replace("__QUALITY_JSON__", js_safe(quality)))
-    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + "\n</body>")
+    html = html.replace("</body>", AI_HTML + SUBMIT_HTML + '<script src="sync.js"></script>' + "\n</body>")
     out = BASE / "index.html"
     out.write_text(html, encoding="utf-8")
 
