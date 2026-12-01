@@ -1786,15 +1786,19 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   "use strict";
   var MATH = __MATH_MODE__;
   var ALL = (window.__DATA__||[]).slice();
+  // 旧「删除所有错题」开关：存 1 表示开；迁移后写成 0，便于同步覆盖云端旧值
+  function deletedAllFlag(){
+    try{ return parseInt(localStorage.getItem("__SUBJECT___errorbook_deleted_all")||"0",10)>0; }catch(e){ return false; }
+  }
   // 旧版「删除所有错题」用的是一次性永久开关，会把之后新增的错题也一直隐藏。
   // 迁移成按题号记录：只隐藏当时已有的题，之后新增的错题正常显示，并清掉这个开关。
   try{
-    if(localStorage.getItem("__SUBJECT___errorbook_deleted_all")){
+    if(deletedAllFlag()){
       var _migKey="__SUBJECT___errorbook_deleted";
       var _mig=JSON.parse(localStorage.getItem(_migKey)||"[]")||[];
       ALL.forEach(function(it){ if(_mig.indexOf(String(it.id))<0) _mig.push(String(it.id)); });
       localStorage.setItem(_migKey,JSON.stringify(_mig));
-      localStorage.setItem("__SUBJECT___errorbook_deleted_all","");
+      localStorage.setItem("__SUBJECT___errorbook_deleted_all","0");
     }
   }catch(e){}
   // 本设备删除过的单题（错题本.md 题库错题）
@@ -1808,7 +1812,7 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
     var _lkey="__SUBJECT___errorbook_local";
     var _local=JSON.parse(localStorage.getItem(_lkey)||"[]");
     // 已点「删除所有错题」或单题删除过的本地错题，即使云端同步把它们带回来也不再显示
-    try{ if(localStorage.getItem("__SUBJECT___errorbook_deleted_all")) _local=[]; }catch(e){}
+    try{ if(deletedAllFlag()) _local=[]; }catch(e){}
     if(typeof _delIds!=="undefined"&&_delIds&&_delIds.length){
       _local=_local.filter(function(le){ return _delIds.indexOf(String(le.id))<0; });
     }
@@ -2049,7 +2053,7 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
       var _delN=0;
       try{ _delN=(JSON.parse(_deleted||"[]")||[]).length; }catch(e){ _delN=0; }
       if(_delN && !ALL.length){
-        box.innerHTML='<div class="empty">已删除错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="localStorage.setItem(\'__SUBJECT___errorbook_deleted\',\'[]\');localStorage.setItem(\'__SUBJECT___errorbook_deleted_all\',\'\');location.reload();" style="color:var(--accent);text-decoration:underline;">恢复本设备已删除的错题</a></div>';
+        box.innerHTML='<div class="empty">已删除错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="localStorage.setItem(\'__SUBJECT___errorbook_deleted\',\'[]\');localStorage.setItem(\'__SUBJECT___errorbook_deleted_all\',\'0\');location.reload();" style="color:var(--accent);text-decoration:underline;">恢复本设备已删除的错题</a></div>';
         return;
       }
       if($("btnDue") && $("btnDue").classList.contains("on")){
@@ -2281,13 +2285,13 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   if(restoreDel){
     try{
       var _delNow=JSON.parse(localStorage.getItem("__SUBJECT___errorbook_deleted")||"[]")||[];
-      if(_delNow.length || localStorage.getItem("__SUBJECT___errorbook_deleted_all")) restoreDel.style.display="";
+      if(_delNow.length || deletedAllFlag()) restoreDel.style.display="";
     }catch(e){}
     restoreDel.onclick=function(){
       if(!confirm("恢复本设备已删除的错题？（将恢复单题删除与全部删除的记录）")) return;
       try{
         localStorage.setItem("__SUBJECT___errorbook_deleted","[]");
-        localStorage.setItem("__SUBJECT___errorbook_deleted_all","");
+        localStorage.setItem("__SUBJECT___errorbook_deleted_all","0");
       }catch(e){}
       reloadAfterSync();
     };
@@ -3644,7 +3648,7 @@ window.__QUALITY__ = __QUALITY_JSON__;
   subjects.forEach(function(subject){
     var _added=0;
     // 本设备点过「删除所有错题」：不再统计题库错题
-    try{ if(localStorage.getItem(subject.name+"_errorbook_deleted_all")) subject.items=[]; }catch(e){}
+    try{ if(parseInt(localStorage.getItem(subject.name+"_errorbook_deleted_all")||"0",10)>0) subject.items=[]; }catch(e){}
     // 合并本地存储的错题（手机APK/离线环境自动存入的）
     try{
       var _local=JSON.parse(localStorage.getItem(subject.name+"_errorbook_local")||"[]");
