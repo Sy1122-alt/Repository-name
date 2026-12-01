@@ -21596,6 +21596,11 @@ window.__TIKU_SIMPLE__ = [
   try{
     var _lkey="计算机_errorbook_local";
     var _local=JSON.parse(localStorage.getItem(_lkey)||"[]");
+    // 已点「删除所有错题」或单题删除过的本地错题，即使云端同步把它们带回来也不再显示
+    try{ if(localStorage.getItem("计算机_errorbook_deleted_all")) _local=[]; }catch(e){}
+    if(typeof _delIds!=="undefined"&&_delIds&&_delIds.length){
+      _local=_local.filter(function(le){ return _delIds.indexOf(String(le.id))<0; });
+    }
     // 题目规范化：去掉LaTeX标记和命令，统一纯文本后再匹配
     function normQ(s){
       return (s||"").replace(/\$([^$]*)\$/g, function(_,m){
@@ -21995,22 +22000,31 @@ window.__TIKU_SIMPLE__ = [
       if(!confirm("确定删除这道错题？删除后需重新做题存入（题库错题删除后仅本设备不再显示）。")) return;
       try{
         var cur=list[idx];
+        // 统一写入删除标记：云端同步合并数组时，这个标记能防止被删的题被“合并”回来
+        var delKey="计算机_errorbook_deleted";
+        var darr=JSON.parse(localStorage.getItem(delKey)||"[]")||[];
+        if(darr.indexOf(String(cur.id))<0) darr.push(String(cur.id));
+        localStorage.setItem(delKey,JSON.stringify(darr));
         if(String(cur.id||"").indexOf("L-")===0){
           var lkey="计算机_errorbook_local";
           var arr=JSON.parse(localStorage.getItem(lkey)||"[]");
           arr=arr.filter(function(x){ return x.id!==cur.id; });
           localStorage.setItem(lkey,JSON.stringify(arr));
-        }else{
-          var delKey="计算机_errorbook_deleted";
-          var darr=JSON.parse(localStorage.getItem(delKey)||"[]")||[];
-          if(darr.indexOf(String(cur.id))<0) darr.push(String(cur.id));
-          localStorage.setItem(delKey,JSON.stringify(darr));
         }
       }catch(e){}
-      location.reload();
+      reloadAfterSync();
     };
   }
   function reload(){ list=filtered(); idx=0; revealed=false; show(); renderStats(); }
+  // 删除类操作：先把改动推到云端再刷新，否则 1.5s 防抖会被 reload 打断，删除记录传不出去
+  function reloadAfterSync(){
+    var done=false;
+    function go(){ if(done) return; done=true; location.reload(); }
+    try{
+      if(window.SCGS_SYNC_FLUSH){ window.SCGS_SYNC_FLUSH().then(go, go); setTimeout(go, 1500); return; }
+    }catch(e){}
+    go();
+  }
   function setMode(btn){
     ["btnShuffle","btnOrder","btnKey","btnDue"].forEach(function(id){ $(id).classList.remove("on"); });
     $(btn).classList.add("on");
@@ -22041,10 +22055,10 @@ window.__TIKU_SIMPLE__ = [
     if(!confirm("确定删除所有错题？将同时清除本设备上的题库错题与本地错题（错题本.md 文件本身不动，仅本设备不再显示），此操作不可恢复！")) return;
     try{
       var lkey="计算机_errorbook_local";
-      localStorage.removeItem(lkey);
+      localStorage.setItem(lkey,"[]");
       localStorage.setItem("计算机_errorbook_deleted_all","1");
     }catch(e){}
-    location.reload();
+    reloadAfterSync();
   };
   var restoreDel=$("btnRestoreDeleted");
   if(restoreDel){
@@ -22058,7 +22072,7 @@ window.__TIKU_SIMPLE__ = [
         localStorage.removeItem("计算机_errorbook_deleted");
         localStorage.removeItem("计算机_errorbook_deleted_all");
       }catch(e){}
-      location.reload();
+      reloadAfterSync();
     };
   }
   $("btnExportLocal").onclick=function(){
@@ -22221,6 +22235,6 @@ window.__TIKU_SIMPLE__ = [
   window.AIAsk=ask;
 })();
 </script>
-<script defer src="../../SCGSstudy/sync.js?v=20261129d"></script>
+<script defer src="../../SCGSstudy/sync.js?v=20261201a"></script>
 </body>
 </html>

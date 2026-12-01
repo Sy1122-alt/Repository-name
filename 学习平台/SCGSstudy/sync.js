@@ -302,6 +302,22 @@
     pushTimer = setTimeout(function () { pushAll({ silent: true }); }, 1500);
   }
 
+  // 页面在 reload / 跳转前可主动调用，立刻把待推送的改动发出去。
+  // 否则 1.5s 的防抖推送会被 reload 打断，删除类改动（删除标记）就传不到云端。
+  window.SCGS_SYNC_FLUSH = function () {
+    if (!session) return Promise.resolve(false);
+    clearTimeout(pushTimer);
+    function attempt(n) {
+      if (syncing && n > 0) {
+        return new Promise(function (resolve) {
+          setTimeout(function () { resolve(attempt(n - 1)); }, 200);
+        });
+      }
+      return pushAll({ silent: true });
+    }
+    return attempt(10);
+  };
+
   /* ---------------- 拦截本地写入，自动推送 ---------------- */
   function hookStorage() {
     try {
