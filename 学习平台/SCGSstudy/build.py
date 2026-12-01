@@ -350,6 +350,29 @@ SUBJECT_CHAPTER_RULES["高数"] = [
     (["行列式", "矩阵", "线性方程", "向量", "特征值", "方阵", "可逆", "\\begin{pmatrix}", "\\begin{vmatrix}"], "09-线性代数"),
     (["定义域", "极限", "可导"], "01-函数与极限"),
 ]
+# 计算机题库里「计算机基础知识」专题混入了 Word/Excel/PPT/网络等题：
+# 原文分节时被归到基础知识，按题干关键词在原专题内再细分一次
+COMPUTER_TOPIC_RULES = [
+    ("PowerPoint 演示文稿", ["PowerPoint", "PPT", "幻灯片", "演示文稿", "母版", "占位符"]),
+    ("Excel 电子表格", ["Excel", "单元格", "工作表", "排序", "筛选", "图表", "函数"]),
+    ("Word 文字处理", ["Word", "文档", "段落", "字体", "页眉", "页脚", "文本框", "剪贴板"]),
+    ("操作系统", ["Windows", "操作系统", "文件夹", "任务栏", "回收站", "快捷方式", "格式化磁盘"]),
+    ("网络", ["网络", "IP 地址", "IP地址", "Internet", "协议", "域名", "局域网", "路由器", "带宽", "TCP"]),
+    ("安全", ["病毒", "防火墙", "黑客", "木马", "加密", "主动攻击", "入侵"]),
+]
+
+
+def refine_computer_topic(topic, title, text):
+    """基础知识专题内的题按题干细分；不命中保持原专题。"""
+    if not (topic.startswith("计算机基础知识")):
+        return topic
+    hay = title + " " + text
+    for name, kws in COMPUTER_TOPIC_RULES:
+        if any(k in hay for k in kws):
+            return name
+    return topic
+
+
 def guess_chapter(subject, topic, title, text, kaodian=""):
     """根据专题/标题/正文推断错题本「章节」字段。"""
     cmap = CHAPTER_MAP.get(subject, {})
@@ -1222,6 +1245,8 @@ def parse_tiku(path, subject):
 
     # 补齐章节映射 + 答案/解析缺省
     for it in items:
+        if subject == "计算机":
+            it["专题"] = refine_computer_topic(it["专题"], it["题目"], it["材料"] + " " + it["解析"])
         text_for_chap = it["题目"] + " " + it["材料"] + " " + it["解析"] + " " + it["答案"]
         it["章节"] = guess_chapter(subject, it["专题"], it["题目"], text_for_chap, it.get("考点", ""))
         it["解析"] = it["解析"] or "（本题未附解析）"
