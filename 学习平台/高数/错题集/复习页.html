@@ -11633,7 +11633,9 @@ window.__TIKU_SIMPLE__ = [
   // 旧版「删除所有错题」用的是一次性永久开关，会把之后新增的错题也一直隐藏。
   // 迁移成按题号记录：只隐藏当时已有的题，之后新增的错题正常显示，并清掉这个开关。
   try{
-    if(deletedAllFlag()){
+    var _flagRaw=null;
+    try{ _flagRaw=localStorage.getItem("高数_errorbook_deleted_all"); }catch(e){}
+    if(_flagRaw!==null && _flagRaw!=="0"){
       var _migKey="高数_errorbook_deleted";
       var _mig=JSON.parse(localStorage.getItem(_migKey)||"[]")||[];
       ALL.forEach(function(it){ if(_mig.indexOf(String(it.id))<0) _mig.push(String(it.id)); });
