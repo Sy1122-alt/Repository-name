@@ -373,6 +373,31 @@ def refine_computer_topic(topic, title, text):
     return topic
 
 
+# 计算机：真题批次等专题名推断不出章节时，用题干关键词兜底（只作用于 99-综合）
+COMPUTER_CHAPTER_FALLBACK = [
+    (["PowerPoint", "幻灯片", "演示文稿", "占位符", "排练计时"], "05-PowerPoint 演示文稿"),
+    (["单元格", "工作表"], "04-Excel 电子表格"),
+    (["Word", "word", "文本框", "页眉", "页脚", "不连续的文本"], "03-Word 文字处理"),
+    (["局域网", "B类地址", "A类地址", "C类地址", "IPv6", "IP 地址", "域名", "网络"], "06-计算机网络"),
+    (["病毒", "防火墙", "诈骗", "加密", "黑客", "木马"], "07-信息安全与病毒"),
+    (["图像", "视频", "多媒体", "像素", "字模"], "07-信息安全与病毒"),
+    (["算法", "流程图", "时间复杂度", "计算思维", "查找"], "09-数据结构与算法"),
+    (["程序设计", "高级语言", "程序"], "10-程序设计基础"),
+    (["Windows", "操作系统", "任务栏", "开始菜单", "鼠标", "应用程序", "多线程"], "02-操作系统"),
+    (["CPU", "字节", "RAM", "ROM", "分辨率", "显示器", "存储器", "存取", "人工智能",
+      "ChatGPT", "文心", "元宝", "Kimi", "计算机语言", "机器语言", "计算机的特点",
+      "计算机辅助", "软件系统", "二进制", "₂", "显示接口", "银河", "物理元件", "原码"], "01-计算机基础知识"),
+]
+
+def refine_computer_chapter(chapter, text):
+    if not chapter.startswith("99"):
+        return chapter
+    for kws, chap in COMPUTER_CHAPTER_FALLBACK:
+        if any(k in text for k in kws):
+            return chap
+    return chapter
+
+
 def guess_chapter(subject, topic, title, text, kaodian=""):
     """根据专题/标题/正文推断错题本「章节」字段。"""
     cmap = CHAPTER_MAP.get(subject, {})
@@ -1249,6 +1274,18 @@ def parse_tiku(path, subject):
             it["专题"] = refine_computer_topic(it["专题"], it["题目"], it["材料"] + " " + it["解析"])
         text_for_chap = it["题目"] + " " + it["材料"] + " " + it["解析"] + " " + it["答案"]
         it["章节"] = guess_chapter(subject, it["专题"], it["题目"], text_for_chap, it.get("考点", ""))
+        if subject == "计算机":
+            it["章节"] = refine_computer_chapter(it["章节"], text_for_chap)
+        # 判断题统一：选项用「正确/错误」，答案用 A/B，保证判题与显示一致
+        if it["题型"] == "判断":
+            if not it["选项"]:
+                it["选项"] = ["正确", "错误"]
+            if len(it["选项"]) == 2:
+                o = [x.strip() for x in it["选项"]]
+                if o[0] in ("对", "√", "正确", "是") and o[1] in ("错", "×", "错误", "否"):
+                    it["选项"] = ["正确", "错误"]
+                    it["答案"] = {"对": "A", "√": "A", "正确": "A", "是": "A",
+                                  "错": "B", "×": "B", "错误": "B", "否": "B"}.get(it["答案"].strip(), it["答案"])
         it["解析"] = it["解析"] or "（本题未附解析）"
         it["答案"] = it["答案"] or "见解析"
         if not it["选项"]:
