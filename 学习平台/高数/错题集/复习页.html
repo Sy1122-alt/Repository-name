@@ -11626,8 +11626,17 @@ window.__TIKU_SIMPLE__ = [
   "use strict";
   var MATH = true;
   var ALL = (window.__DATA__||[]).slice();
-  // 本设备点过「删除所有错题」：不再加载题库错题（错题本.md 内容保留，仅本设备隐藏）
-  try{ if(localStorage.getItem("高数_errorbook_deleted_all")) ALL=[]; }catch(e){}
+  // 旧版「删除所有错题」用的是一次性永久开关，会把之后新增的错题也一直隐藏。
+  // 迁移成按题号记录：只隐藏当时已有的题，之后新增的错题正常显示，并清掉这个开关。
+  try{
+    if(localStorage.getItem("高数_errorbook_deleted_all")){
+      var _migKey="高数_errorbook_deleted";
+      var _mig=JSON.parse(localStorage.getItem(_migKey)||"[]")||[];
+      ALL.forEach(function(it){ if(_mig.indexOf(String(it.id))<0) _mig.push(String(it.id)); });
+      localStorage.setItem(_migKey,JSON.stringify(_mig));
+      localStorage.setItem("高数_errorbook_deleted_all","");
+    }
+  }catch(e){}
   // 本设备删除过的单题（错题本.md 题库错题）
   try{
     var _delIds=JSON.parse(localStorage.getItem("高数_errorbook_deleted")||"[]")||[];
@@ -11876,9 +11885,11 @@ window.__TIKU_SIMPLE__ = [
     var box=$("card");
     if(!list.length){
       var _deleted="";
-      try{ _deleted=localStorage.getItem("高数_errorbook_deleted_all")||""; }catch(e){}
-      if(_deleted && !ALL.length){
-        box.innerHTML='<div class="empty">已删除所有错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="localStorage.removeItem(\'高数_errorbook_deleted_all\');location.reload();" style="color:var(--accent);text-decoration:underline;">恢复本设备的题库错题</a></div>';
+      try{ _deleted=localStorage.getItem("高数_errorbook_deleted")||""; }catch(e){}
+      var _delN=0;
+      try{ _delN=(JSON.parse(_deleted||"[]")||[]).length; }catch(e){ _delN=0; }
+      if(_delN && !ALL.length){
+        box.innerHTML='<div class="empty">已删除错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="localStorage.setItem(\'高数_errorbook_deleted\',\'[]\');localStorage.setItem(\'高数_errorbook_deleted_all\',\'\');location.reload();" style="color:var(--accent);text-decoration:underline;">恢复本设备已删除的错题</a></div>';
         return;
       }
       if($("btnDue") && $("btnDue").classList.contains("on")){
@@ -12097,8 +12108,12 @@ window.__TIKU_SIMPLE__ = [
     if(!confirm("确定删除所有错题？将同时清除本设备上的题库错题与本地错题（错题本.md 文件本身不动，仅本设备不再显示），此操作不可恢复！")) return;
     try{
       var lkey="高数_errorbook_local";
+      var delKey="高数_errorbook_deleted";
+      var darr=JSON.parse(localStorage.getItem(delKey)||"[]")||[];
+      // 只把“当前这批”题记入删除标记；以后新增的错题不会再被隐藏
+      ALL.forEach(function(it){ if(darr.indexOf(String(it.id))<0) darr.push(String(it.id)); });
+      localStorage.setItem(delKey,JSON.stringify(darr));
       localStorage.setItem(lkey,"[]");
-      localStorage.setItem("高数_errorbook_deleted_all","1");
     }catch(e){}
     reloadAfterSync();
   };
@@ -12111,8 +12126,8 @@ window.__TIKU_SIMPLE__ = [
     restoreDel.onclick=function(){
       if(!confirm("恢复本设备已删除的错题？（将恢复单题删除与全部删除的记录）")) return;
       try{
-        localStorage.removeItem("高数_errorbook_deleted");
-        localStorage.removeItem("高数_errorbook_deleted_all");
+        localStorage.setItem("高数_errorbook_deleted","[]");
+        localStorage.setItem("高数_errorbook_deleted_all","");
       }catch(e){}
       reloadAfterSync();
     };
