@@ -56239,7 +56239,9 @@ window.__TIKU_SIMPLE__ = [
       statusMap={}; revMap={}; planMap={}; save();
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
-      setTimeout(function(){ location.reload(); }, 300);
+      // 先推云端再刷新，避免 reload 打断防抖推送后又被云端旧进度覆盖
+      var _rl=false,_go=function(){ if(_rl)return; _rl=true; location.reload(); };
+      try{ if(window.SCGS_SYNC_FLUSH){ window.SCGS_SYNC_FLUSH().then(_go,_go); setTimeout(_go,3000); } else { setTimeout(_go,300); } }catch(e){ setTimeout(_go,300); }
     }else{
       this._arm=true; this.textContent="再点一次确认重置";
       this.style.background="#EA6668"; this.style.color="#fff";

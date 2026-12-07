@@ -2333,7 +2333,9 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
       statusMap={}; revMap={}; planMap={}; save();
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
-      setTimeout(function(){ location.reload(); }, 300);
+      // 先推云端再刷新，避免 reload 打断防抖推送后又被云端旧进度覆盖
+      var _rl=false,_go=function(){ if(_rl)return; _rl=true; location.reload(); };
+      try{ if(window.SCGS_SYNC_FLUSH){ window.SCGS_SYNC_FLUSH().then(_go,_go); setTimeout(_go,3000); } else { setTimeout(_go,300); } }catch(e){ setTimeout(_go,300); }
     }else{
       this._arm=true; this.textContent="再点一次确认重置";
       this.style.background="#EA6668"; this.style.color="#fff";
@@ -2545,7 +2547,9 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
       stMap={}; save();
       this._arm=false; this.textContent="重置";
       this.style.background=""; this.style.color="";
-      setTimeout(function(){ location.reload(); }, 300);
+      // 先推云端再刷新，避免 reload 打断防抖推送后又被云端旧进度覆盖
+      var _rl=false,_go=function(){ if(_rl)return; _rl=true; location.reload(); };
+      try{ if(window.SCGS_SYNC_FLUSH){ window.SCGS_SYNC_FLUSH().then(_go,_go); setTimeout(_go,3000); } else { setTimeout(_go,300); } }catch(e){ setTimeout(_go,300); }
     }else{
       this._arm=true; this.textContent="再点一次确认重置";
       this.style.background="#EA6668"; this.style.color="#fff";
@@ -3374,7 +3378,18 @@ function bootTiku(){
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
       showToast("已重置本学科刷题进度，正在刷新...");
-      setTimeout(function(){ location.reload(); }, 500);
+      // 已登录同步时：先把清空结果推到云端再刷新。
+      // 否则 1.5s 的防抖推送会被 reload 打断，下次打开从云端拉回旧进度，看起来像"重置失效"。
+      var _reloaded=false;
+      var _go=function(){ if(_reloaded) return; _reloaded=true; location.reload(); };
+      try{
+        if(window.SCGS_SYNC_FLUSH){
+          window.SCGS_SYNC_FLUSH().then(_go, _go);
+          setTimeout(_go, 3000);   // 网络异常兜底，最多等 3 秒
+        }else{
+          setTimeout(_go, 400);
+        }
+      }catch(e){ setTimeout(_go, 400); }
     }else{
       this._arm=true; this.textContent="再点一次确认重置";
       this.style.background="#EA6668"; this.style.color="#fff";
