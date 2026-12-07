@@ -174,6 +174,7 @@ def quality_check():
         tiku_items = parse_tiku(tiku, subject)
         report["summary"]["questions"] += len(tiku_items)
         seen = {}
+        imported_no_explain = 0
         for item in tiku_items:
             label = str(item.get("id") or "未编号")
             fingerprint = _normalize_question(item.get("题目")) + "|" + _normalize_question("/".join(item.get("选项") or []))
@@ -186,7 +187,10 @@ def quality_check():
             if not item.get("答案") or item.get("答案") == "见解析":
                 add_issue(subject, "error", "题库.md", "缺少答案", label)
             if not item.get("解析") or item.get("解析") == "（本题未附解析）":
-                add_issue(subject, "warning", "题库.md", "缺少解析", label)
+                if "升本联盟" in str(item.get("来源") or ""):
+                    imported_no_explain += 1
+                else:
+                    add_issue(subject, "warning", "题库.md", "缺少解析", label)
             options = item.get("选项") or []
             answer = str(item.get("答案") or "").strip()
             if options and item.get("题型") in ("单选", "多选"):
@@ -199,6 +203,10 @@ def quality_check():
                 if any(k in _tp for k in ("真题", "模拟卷", "专项", "操作", "简答", "Office")):
                     continue
                 add_issue(subject, "warning", "题库.md", "未能自动归类章节", label)
+
+        if imported_no_explain:
+            add_issue(subject, "warning", "题库.md",
+                      "升本联盟补充题 %d 道未附解析（第三方模型作答，未逐题核对）" % imported_no_explain)
 
         report["subjects"].append({
             "name": subject, "errorBook": len(book_blocks),
