@@ -34,11 +34,13 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .quality-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;}
 .quality-head strong{font-size:13px;}
 .quality-ok{color:#3E8C13;font-weight:600;}
+.quality-warn{color:#8A5B00;font-weight:600;}
 .quality-bad{color:#B44244;font-weight:600;}
 .quality-list{margin-top:8px;max-height:260px;overflow:auto;}
 .quality-list div{padding:4px 0;border-top:1px solid var(--border);}
 .quality-list .error{color:#B44244;}
 .quality-list .warning{color:#8A5B00;}
+.quality-list .note{color:var(--sub);}
 /* 移动端适配 */
 @media (max-width:480px){
   .sc{min-height:80px;}
@@ -60,7 +62,7 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
     <div class="sc-icon">CS</div>
     <div class="sc-name">计算机 · 刷题库</div>
     <div class="sc-desc">答题判对错 · 做错一键入篮存入</div>
-    <div class="sc-stat">共 5132 题</div>
+    <div class="sc-stat">共 5128 题</div>
   </a>
 
   <a class="sc sc2" href="../高数/题库页.html" style="--c:#94D8C3;">
@@ -137,7 +139,7 @@ window.__QUALITY__ = {
   {
    "name": "计算机",
    "errorBook": 0,
-   "questionBank": 5132
+   "questionBank": 5128
   },
   {
    "name": "高数",
@@ -153,37 +155,38 @@ window.__QUALITY__ = {
  "issues": [
   {
    "subject": "计算机",
-   "level": "warning",
-   "source": "题库.md",
-   "item": "练习-计算机-判断-089",
-   "message": "题目与另一题重复"
-  },
-  {
-   "subject": "计算机",
-   "level": "warning",
-   "source": "题库.md",
-   "item": "练习-计算机-判断-105",
-   "message": "题目与另一题重复"
-  },
-  {
-   "subject": "计算机",
-   "level": "warning",
-   "source": "题库.md",
-   "item": "练习-计算机-判断-108",
-   "message": "题目与另一题重复"
-  },
-  {
-   "subject": "计算机",
-   "level": "warning",
+   "level": "note",
    "source": "题库.md",
    "item": "",
-   "message": "升本联盟补充题 3204 道未附解析（第三方模型作答，未逐题核对）"
+   "message": "升本联盟第三方题库 3203 道原卷无解析（答案由该库模型作答，已在每题来源行注明）"
+  },
+  {
+   "subject": "计算机",
+   "level": "note",
+   "source": "题库.md",
+   "item": "",
+   "message": "26 道题原卷标注「存疑 / 需看图」，答案未经核对：练习-计算机-单选-1162、练习-计算机-单选-1181、练习-计算机-多选-382、练习-计算机-多选-388、真题-计算机-填空-156、真题-计算机-填空-158、练习-计算机-单选-1458、练习-计算机-多选-416…"
+  },
+  {
+   "subject": "计算机",
+   "level": "note",
+   "source": "题库.md",
+   "item": "",
+   "message": "44 道题题干引用配图，但题库暂无图片字段（可正常练习，图看不到了）"
+  },
+  {
+   "subject": "高数",
+   "level": "note",
+   "source": "题库.md",
+   "item": "",
+   "message": "2 道题题干引用配图，但题库暂无图片字段（可正常练习，图看不到了）"
   }
  ],
  "summary": {
   "errors": 0,
-  "warnings": 4,
-  "questions": 7226
+  "warnings": 0,
+  "notes": 4,
+  "questions": 7222
  }
 };
 (function(){
@@ -250,14 +253,17 @@ window.__QUALITY__ = {
 })();
 (function(){
   var report=window.__QUALITY__||{}, summary=report.summary||{};
-  var total=(summary.errors||0)+(summary.warnings||0);
+  var errs=summary.errors||0, warns=summary.warnings||0, notes=summary.notes||0;
+  var total=errs+warns;
   var summaryBox=document.getElementById("qualitySummary");
-  summaryBox.className=total?"quality-bad":"quality-ok";
-  summaryBox.textContent=total?(summary.errors+" 个错误，"+summary.warnings+" 个提醒"):"未发现问题";
+  summaryBox.className=errs?"quality-bad":(warns?"quality-warn":"quality-ok");
+  var head=total?(errs+" 个错误，"+warns+" 个提醒"):"未发现错误";
+  if(notes) head+=" · "+notes+" 条已知情况";
+  summaryBox.textContent=head;
   document.getElementById("qualitySubjects").textContent=(report.subjects||[]).map(function(x){return x.name+"：错题"+x.errorBook+" 条，题库"+x.questionBank+" 题";}).join("　");
   var box=document.getElementById("qualityIssues");
-  if(!total){ box.textContent="构建时间："+(report.generatedAt||""); return; }
-  box.innerHTML=(report.issues||[]).slice(0,80).map(function(x){return '<div class="'+x.level+'">['+x.subject+'] '+x.source+' '+(x.item||"")+'：'+x.message+'</div>';}).join("");
+  var rows=(report.issues||[]).slice(0,80).map(function(x){return '<div class="'+x.level+'">['+x.subject+'] '+x.source+' '+(x.item||"")+'：'+x.message+'</div>';}).join("");
+  box.innerHTML=rows||("构建时间："+(report.generatedAt||""));
 })();
 </script>
 

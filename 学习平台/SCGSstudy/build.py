@@ -137,12 +137,19 @@ def _normalize_question(value):
 
 
 def quality_check():
-    """扫描三科错题源和题库，返回可展示的质量报告。"""
+    """扫描三科错题源和题库，返回可展示的质量报告。
+
+    分三级，避免把「已知情况」和「要改的缺陷」混在一个数字里：
+      error   错误：缺题目/缺答案/选项与答案不匹配/序号重复 —— 必须修
+      warning 提醒：重复题/缺解析/章节未归类 —— 应修
+      note    已知情况：第三方题库原卷无解析、题型标注存疑、题干引用图片但题库不支持配图
+              这类不是站点引入的缺陷，但会如实列出来，不参与「错误/提醒」计数
+    """
     report = {
         "generatedAt": date.today().isoformat(),
         "subjects": [],
         "issues": [],
-        "summary": {"errors": 0, "warnings": 0, "questions": 0},
+        "summary": {"errors": 0, "warnings": 0, "notes": 0, "questions": 0},
     }
 
     def add_issue(subject, level, source, message, item=""):
@@ -150,7 +157,11 @@ def quality_check():
             "subject": subject, "level": level, "source": source,
             "item": item, "message": message,
         })
-        report["summary"]["errors" if level == "error" else "warnings"] += 1
+        key = {"error": "errors", "warning": "warnings"}.get(level, "notes")
+        report["summary"][key] += 1
+
+    # 题干引用了配图但题库没有图片字段 → 这类题在当前页面上无法作答
+    PIC_RE = re.compile(r"(如下图|下图|如图|图1|图2|图a|图b|题图|根据图|见下图|结合下图)")
 
     for sub in SUBJECTS:
         subject = sub["name"]
@@ -175,8 +186,11 @@ def quality_check():
         report["summary"]["questions"] += len(tiku_items)
         seen = {}
         imported_no_explain = 0
+        doubtful = []          # 第三方题库标注「存疑 / 需看图」的题
+        need_pic = []          # 题干引用配图但题库无图可载
         for item in tiku_items:
             label = str(item.get("id") or "未编号")
+            src = str(item.get("来源") or "")
             fingerprint = _normalize_question(item.get("题目")) + "|" + _normalize_question("/".join(item.get("选项") or []))
             if fingerprint and fingerprint in seen:
                 add_issue(subject, "warning", "题库.md", "题目与另一题重复", label)
@@ -186,8 +200,11 @@ def quality_check():
                 add_issue(subject, "error", "题库.md", "缺少题目", label)
             if not item.get("答案") or item.get("答案") == "见解析":
                 add_issue(subject, "error", "题库.md", "缺少答案", label)
+            # 「需看图」等于没有答案：原题必须配图才能判分，属于缺陷而不是缺解析
+            if str(item.get("答案") or "").strip() == "需看图":
+                add_issue(subject, "error", "题库.md", "答案为「需看图」，原题无法作答（缺配图）", label)
             if not item.get("解析") or item.get("解析") == "（本题未附解析）":
-                if "升本联盟" in str(item.get("来源") or ""):
+                if "升本联盟" in src:
                     imported_no_explain += 1
                 else:
                     add_issue(subject, "warning", "题库.md", "缺少解析", label)
@@ -203,10 +220,24 @@ def quality_check():
                 if any(k in _tp for k in ("真题", "模拟卷", "专项", "操作", "简答", "Office")):
                     continue
                 add_issue(subject, "warning", "题库.md", "未能自动归类章节", label)
+            note = ""
+            m_note = re.search(r"｜(存疑[^｜]*|需看图[^｜]*)", src)
+            if m_note or "存疑" in src or "需看图" in src:
+                doubtful.append(label)
+            if PIC_RE.search(item.get("题目") or ""):
+                need_pic.append(label)
 
         if imported_no_explain:
-            add_issue(subject, "warning", "题库.md",
-                      "升本联盟补充题 %d 道未附解析（第三方模型作答，未逐题核对）" % imported_no_explain)
+            add_issue(subject, "note", "题库.md",
+                      "升本联盟第三方题库 %d 道原卷无解析（答案由该库模型作答，已在每题来源行注明）"
+                      % imported_no_explain)
+        if doubtful:
+            add_issue(subject, "note", "题库.md",
+                      "%d 道题原卷标注「存疑 / 需看图」，答案未经核对：%s"
+                      % (len(doubtful), "、".join(doubtful[:8]) + ("…" if len(doubtful) > 8 else "")))
+        if need_pic:
+            add_issue(subject, "note", "题库.md",
+                      "%d 道题题干引用配图，但题库暂无图片字段（可正常练习，图看不到了）" % len(need_pic))
 
         report["subjects"].append({
             "name": subject, "errorBook": len(book_blocks),
@@ -3807,11 +3838,13 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .quality-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;}
 .quality-head strong{font-size:13px;}
 .quality-ok{color:#3E8C13;font-weight:600;}
+.quality-warn{color:#8A5B00;font-weight:600;}
 .quality-bad{color:#B44244;font-weight:600;}
 .quality-list{margin-top:8px;max-height:260px;overflow:auto;}
 .quality-list div{padding:4px 0;border-top:1px solid var(--border);}
 .quality-list .error{color:#B44244;}
 .quality-list .warning{color:#8A5B00;}
+.quality-list .note{color:var(--sub);}
 /* 移动端适配 */
 @media (max-width:480px){
   .sc{min-height:80px;}
@@ -3915,14 +3948,17 @@ window.__QUALITY__ = __QUALITY_JSON__;
 })();
 (function(){
   var report=window.__QUALITY__||{}, summary=report.summary||{};
-  var total=(summary.errors||0)+(summary.warnings||0);
+  var errs=summary.errors||0, warns=summary.warnings||0, notes=summary.notes||0;
+  var total=errs+warns;
   var summaryBox=document.getElementById("qualitySummary");
-  summaryBox.className=total?"quality-bad":"quality-ok";
-  summaryBox.textContent=total?(summary.errors+" 个错误，"+summary.warnings+" 个提醒"):"未发现问题";
+  summaryBox.className=errs?"quality-bad":(warns?"quality-warn":"quality-ok");
+  var head=total?(errs+" 个错误，"+warns+" 个提醒"):"未发现错误";
+  if(notes) head+=" · "+notes+" 条已知情况";
+  summaryBox.textContent=head;
   document.getElementById("qualitySubjects").textContent=(report.subjects||[]).map(function(x){return x.name+"：错题"+x.errorBook+" 条，题库"+x.questionBank+" 题";}).join("　");
   var box=document.getElementById("qualityIssues");
-  if(!total){ box.textContent="构建时间："+(report.generatedAt||""); return; }
-  box.innerHTML=(report.issues||[]).slice(0,80).map(function(x){return '<div class="'+x.level+'">['+x.subject+'] '+x.source+' '+(x.item||"")+'：'+x.message+'</div>';}).join("");
+  var rows=(report.issues||[]).slice(0,80).map(function(x){return '<div class="'+x.level+'">['+x.subject+'] '+x.source+' '+(x.item||"")+'：'+x.message+'</div>';}).join("");
+  box.innerHTML=rows||("构建时间："+(report.generatedAt||""));
 })();
 </script>
 </body>
