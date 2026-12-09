@@ -20,14 +20,6 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
 .sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
 .sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
 .toolbar select,.toolbar button{font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;}
 .toolbar button.primary{background:var(--accent-d);color:#fff;border-color:var(--accent-d);font-weight:600;}
 .toolbar button.on{background:var(--accent);border-color:var(--accent);color:#1A1B1C;font-weight:600;}
@@ -593,21 +585,14 @@ function bootTiku(){
         });
       });
       }
-      $("btnShowA").addEventListener("click",function(){
-        if(revealed) return;
-        revealed=true; renderAnswer();
-        $("btnOK").style.display="inline-block";
-        $("btnNO").style.display="inline-block";
-      });
-    }else{
-      // 无选项题：显示答案后判定
-      $("btnShowA").addEventListener("click",function(){
-        if(revealed) return;
-        revealed=true; renderAnswer();
-        $("btnOK").style.display="inline-block";
-        $("btnNO").style.display="inline-block";
-      });
     }
+    // 有选项 / 无选项题共用：显示答案后判定
+    $("btnShowA").addEventListener("click",function(){
+      if(revealed) return;
+      revealed=true; renderAnswer();
+      $("btnOK").style.display="inline-block";
+      $("btnNO").style.display="inline-block";
+    });
     $("btnOK").addEventListener("click",markOK);
     $("btnNO").addEventListener("click",markNO);
     $("btnSkip").addEventListener("click",function(){ if(idx<list.length-1){idx++;show();} else {idx=0;show();} });
@@ -702,17 +687,6 @@ function bootTiku(){
       nextId++;
     });
     return out.trim();
-  }
-  function showManualExport(txt){
-    var box=$("expBox"), ta=$("expText");
-    ta.value=txt;
-    box.style.display="block";
-    ta.select();
-    ta.setSelectionRange(0, txt.length);
-    var copied=copyText(txt);
-    basket=[]; save(); reload(); stats();
-    showToast(copied ? "已复制到剪贴板。请粘贴到《错题本.md》末尾后运行 build.py。" :
-      "错题文本已生成，请全选复制后粘贴到《错题本.md》末尾。", 6000);
   }
   $("btnExport").addEventListener("click",async function(){
     if(!basket.length){ showToast("错题篮子为空，先做题并把错题记入篮子。"); return; }

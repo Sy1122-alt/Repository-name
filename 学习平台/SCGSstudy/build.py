@@ -61,11 +61,6 @@ SUBJECTS = [
     },
 ]
 
-# 解析时关心的字段（其余字段原样保留给前端）
-FIELD_KEYS = ("章节", "题型", "题目", "选项", "答案", "解析", "知识点",
-              "错因", "日期", "状态", "错误次数", "最近复习", "优先级")
-
-
 def read_clean(path):
     """读取并去掉 HTML 注释块（示例/占位说明不参与解析）。"""
     text = path.read_text(encoding="utf-8")
@@ -1600,251 +1595,6 @@ AI_HTML = r"""
 
 
 # ============================================================
-# 投稿题目组件（模态框 + 浮动按钮 + 提交逻辑）
-# 数据 POST 到 https://ai.scgsstudy.top/api/submit
-# ============================================================
-SUBMIT_HTML = r"""
-<div id="subModal" style="display:none;position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);justify-content:center;align-items:center;padding:16px;">
-  <div style="background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:22px 24px;box-sizing:border-box;box-shadow:0 20px 60px rgba(0,0,0,0.25);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <div style="font-size:19px;font-weight:700;color:#1A1B1C;">📮 投稿题目</div>
-      <div id="subClose" style="cursor:pointer;font-size:22px;color:#8a8f98;line-height:1;padding:2px 8px;">×</div>
-    </div>
-    <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:2px solid #f0f0f0;padding-bottom:0;">
-      <button id="tabImage" type="button" style="flex:1;padding:10px;border:none;border-bottom:3px solid #4F7CF7;background:transparent;color:#4F7CF7;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:-2px;">📷 上传图片</button>
-      <button id="tabManual" type="button" style="flex:1;padding:10px;border:none;border-bottom:3px solid transparent;background:transparent;color:#6B7280;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:-2px;">✏️ 手动填写</button>
-    </div>
-
-    <!-- ===== 上传图片模式 ===== -->
-    <div id="panelImage">
-      <div style="font-size:13px;color:#6B7280;margin-bottom:10px;line-height:1.6;">拍照或上传题目图片，管理员会识别题目并整理入库。</div>
-      <div id="dropZone" style="border:2px dashed #d1d5db;border-radius:12px;padding:28px 16px;text-align:center;cursor:pointer;background:#fafafa;transition:all 0.2s;">
-        <div style="font-size:34px;margin-bottom:6px;">📷</div>
-        <div style="font-size:14px;color:#374151;font-weight:600;">点击选择图片 或 拖拽到这里</div>
-        <div style="font-size:12px;color:#9ca3af;margin-top:4px;">支持 JPG/PNG，可多选，总大小≤18MB</div>
-        <input type="file" id="fileInput" accept="image/*" multiple style="display:none;">
-      </div>
-      <div id="previewArea" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;"></div>
-      <div style="margin-top:14px;">
-        <div style="font-size:13px;color:#374151;margin-bottom:5px;">科目 <span style="color:#e5484d;">*</span></div>
-        <select id="subSubjectImg" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;background:#fff;">
-          <option value="高数">高等数学</option>
-          <option value="计算机">计算机基础</option>
-          <option value="英语">大学英语</option>
-        </select>
-      </div>
-      <div style="margin-top:12px;">
-        <div style="font-size:13px;color:#374151;margin-bottom:5px;">备注（可选）</div>
-        <textarea id="subNoteImg" rows="2" placeholder="如：2025年真题、第3页等" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;"></textarea>
-      </div>
-    </div>
-
-    <!-- ===== 手动填写模式 ===== -->
-    <div id="panelManual" style="display:none;">
-      <div style="font-size:13px;color:#6B7280;margin-bottom:14px;line-height:1.6;">手动填写题目信息，带 <span style="color:#e5484d;">*</span> 为必填。</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
-        <div>
-          <div style="font-size:13px;color:#374151;margin-bottom:5px;">科目 <span style="color:#e5484d;">*</span></div>
-          <select id="subSubject" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;background:#fff;">
-            <option value="高数">高等数学</option>
-            <option value="计算机">计算机基础</option>
-            <option value="英语">大学英语</option>
-          </select>
-        </div>
-        <div>
-          <div style="font-size:13px;color:#374151;margin-bottom:5px;">题型</div>
-          <select id="subType" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;background:#fff;">
-            <option value="单选">单选题</option>
-            <option value="多选">多选题</option>
-            <option value="判断">判断题</option>
-            <option value="填空">填空题</option>
-            <option value="简答">简答题</option>
-            <option value="完形">完形填空</option>
-            <option value="翻译">翻译题</option>
-            <option value="其他">其他</option>
-          </select>
-        </div>
-      </div>
-      <div style="margin-bottom:12px;">
-        <div style="font-size:13px;color:#374151;margin-bottom:5px;">题目内容 <span style="color:#e5484d;">*</span></div>
-        <textarea id="subQuestion" rows="4" placeholder="题目内容，可含公式（用 $...$ 包裹）" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;"></textarea>
-      </div>
-      <div style="margin-bottom:12px;">
-        <div style="font-size:13px;color:#374151;margin-bottom:5px;">选项（每行一个，如 A.xxx）</div>
-        <textarea id="subOptions" rows="3" placeholder="A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;"></textarea>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
-        <div>
-          <div style="font-size:13px;color:#374151;margin-bottom:5px;">答案</div>
-          <input id="subAnswer" type="text" placeholder="如：B 或 具体答案" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;" />
-        </div>
-        <div>
-          <div style="font-size:13px;color:#374151;margin-bottom:5px;">题目来源</div>
-          <input id="subSource" type="text" placeholder="如：真题2025 / 自编 / 机构" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;" />
-        </div>
-      </div>
-      <div style="margin-bottom:16px;">
-        <div style="font-size:13px;color:#374151;margin-bottom:5px;">备注（可选）</div>
-        <textarea id="subNote" rows="2" placeholder="想补充的任何说明" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:9px;font-size:14px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;"></textarea>
-      </div>
-    </div>
-
-    <div id="subMsg" style="font-size:13px;margin-bottom:12px;display:none;padding:9px 12px;border-radius:9px;line-height:1.5;"></div>
-    <div style="display:flex;gap:10px;justify-content:flex-end;">
-      <button id="subCancel" type="button" style="padding:10px 20px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#374151;font-size:14px;cursor:pointer;">取消</button>
-      <button id="subSend" type="button" style="padding:10px 22px;border:none;border-radius:10px;background:#4F7CF7;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">提交投稿</button>
-    </div>
-  </div>
-</div>
-<button id="subFab" title="投稿题目" style="position:fixed;right:22px;bottom:78px;z-index:99970;width:50px;height:50px;border-radius:50%;border:none;background:linear-gradient(135deg,#4F7CF7,#8B5CF6);color:#fff;font-size:22px;cursor:pointer;box-shadow:0 6px 20px rgba(79,124,247,0.4);display:flex;align-items:center;justify-content:center;">📮</button>
-<script>
-(function(){
-  var modal=document.getElementById('subModal'), fab=document.getElementById('subFab');
-  var close=document.getElementById('subClose'), cancel=document.getElementById('subCancel'), send=document.getElementById('subSend');
-  var msg=document.getElementById('subMsg'), subAPI="https://ai.scgsstudy.top/api/submit";
-  if(!modal||!fab) return;
-
-  // Tab 切换
-  var tabImage=document.getElementById('tabImage'), tabManual=document.getElementById('tabManual');
-  var panelImage=document.getElementById('panelImage'), panelManual=document.getElementById('panelManual');
-  var currentTab='image';
-  function switchTab(tab){
-    currentTab=tab;
-    if(tab==='image'){
-      tabImage.style.color='#4F7CF7'; tabImage.style.borderBottomColor='#4F7CF7';
-      tabManual.style.color='#6B7280'; tabManual.style.borderBottomColor='transparent';
-      panelImage.style.display=''; panelManual.style.display='none';
-    } else {
-      tabManual.style.color='#4F7CF7'; tabManual.style.borderBottomColor='#4F7CF7';
-      tabImage.style.color='#6B7280'; tabImage.style.borderBottomColor='transparent';
-      panelManual.style.display=''; panelImage.style.display='none';
-    }
-  }
-  if(tabImage) tabImage.addEventListener('click',function(){ switchTab('image'); });
-  if(tabManual) tabManual.addEventListener('click',function(){ switchTab('manual'); });
-
-  // 图片上传
-  var fileInput=document.getElementById('fileInput'), dropZone=document.getElementById('dropZone'), previewArea=document.getElementById('previewArea');
-  var uploadedImages=[]; // {filename, base64}
-  function renderPreview(){
-    if(!previewArea) return;
-    previewArea.innerHTML='';
-    uploadedImages.forEach(function(img,idx){
-      var wrap=document.createElement('div');
-      wrap.style.cssText='position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb;';
-      var im=document.createElement('img');
-      im.src=img.base64; im.style.cssText='width:100%;height:100%;object-fit:cover;';
-      var del=document.createElement('div');
-      del.textContent='×'; del.style.cssText='position:absolute;top:2px;right:2px;width:20px;height:20px;background:rgba(0,0,0,0.6);color:#fff;border-radius:50%;font-size:14px;line-height:20px;text-align:center;cursor:pointer;';
-      del.addEventListener('click',function(e){ e.stopPropagation(); uploadedImages.splice(idx,1); renderPreview(); });
-      wrap.appendChild(im); wrap.appendChild(del);
-      previewArea.appendChild(wrap);
-    });
-  }
-  function handleFiles(files){
-    if(!files||!files.length) return;
-    var remaining=Array.prototype.slice.call(files);
-    function processNext(){
-      if(!remaining.length){ renderPreview(); return; }
-      var file=remaining.shift();
-      if(!file.type||file.type.indexOf('image/')!==0){ processNext(); return; }
-      var reader=new FileReader();
-      reader.onload=function(e){
-        uploadedImages.push({filename:file.name||'image.jpg', base64:e.target.result});
-        processNext();
-      };
-      reader.onerror=function(){ processNext(); };
-      reader.readAsDataURL(file);
-    }
-    processNext();
-  }
-  if(dropZone&&fileInput){
-    dropZone.addEventListener('click',function(){ fileInput.click(); });
-    fileInput.addEventListener('change',function(e){ handleFiles(e.target.files); fileInput.value=''; });
-    dropZone.addEventListener('dragover',function(e){ e.preventDefault(); dropZone.style.borderColor='#4F7CF7'; dropZone.style.background='#f0f4ff'; });
-    dropZone.addEventListener('dragleave',function(){ dropZone.style.borderColor='#d1d5db'; dropZone.style.background='#fafafa'; });
-    dropZone.addEventListener('drop',function(e){ e.preventDefault(); dropZone.style.borderColor='#d1d5db'; dropZone.style.background='#fafafa'; handleFiles(e.dataTransfer.files); });
-  }
-
-  function show(s){ modal.style.display=s?'flex':'none'; }
-  function tip(t,ok){ if(!msg) return; msg.style.display='block'; msg.style.background=ok?'rgba(240,253,244,0.9)':'rgba(254,242,242,0.9)'; msg.style.color=ok?'#16a34a':'#dc2626'; msg.textContent=t; }
-  window.openSubmit=function(subject){
-    var s1=document.getElementById('subSubject'), s2=document.getElementById('subSubjectImg');
-    if(subject){ var map={高数:'高数',计算机:'计算机',英语:'英语'}; if(map[subject]){ if(s1)s1.value=map[subject]; if(s2)s2.value=map[subject]; } }
-    if(msg) msg.style.display='none';
-    show(true);
-  };
-  fab.addEventListener('click',function(){
-    var t=document.title||'';
-    var guess='';
-    if(t.indexOf('计算机')>=0){ guess='计算机'; }
-    else if(t.indexOf('英语')>=0){ guess='英语'; }
-    else if(t.indexOf('高数')>=0||t.indexOf('高等数学')>=0){ guess='高数'; }
-    window.openSubmit(guess||undefined);
-  });
-  if(close) close.addEventListener('click',function(){ show(false); });
-  if(cancel) cancel.addEventListener('click',function(){ show(false); });
-  modal.addEventListener('click',function(e){ if(e.target===modal) show(false); });
-
-  send.addEventListener('click',function(){
-    if(currentTab==='image'){
-      // 图片模式
-      if(uploadedImages.length===0){ tip('请至少选择一张图片',false); return; }
-      var subject=document.getElementById('subSubjectImg').value;
-      var note=document.getElementById('subNoteImg').value.trim();
-      send.disabled=true; send.textContent='上传中…';
-      fetch(subAPI,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({type:'image',subject:subject,note:note,images:uploadedImages})})
-        .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
-        .then(function(res){
-          send.disabled=false; send.textContent='提交投稿';
-          if(res.ok&&res.j.success){
-            tip('图片上传成功！我们会尽快识别题目并审核入库。',true);
-            uploadedImages=[]; renderPreview();
-            document.getElementById('subNoteImg').value='';
-            setTimeout(function(){ show(false); }, 1800);
-          } else {
-            tip((res.j&&res.j.error)||'上传失败，请重试',false);
-          }
-        })
-        .catch(function(e){ send.disabled=false; send.textContent='提交投稿'; tip('网络错误：'+e.message,false); });
-    } else {
-      // 手动模式
-      var subject=document.getElementById('subSubject').value;
-      var qtype=document.getElementById('subType').value;
-      var question=document.getElementById('subQuestion').value.trim();
-      var options=document.getElementById('subOptions').value.trim();
-      var answer=document.getElementById('subAnswer').value.trim();
-      var source=document.getElementById('subSource').value.trim();
-      var note=document.getElementById('subNote').value.trim();
-      if(question.length<3){ tip('题目内容不能为空（至少3个字）',false); return; }
-      send.disabled=true; send.textContent='提交中…';
-      fetch(subAPI,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({subject:subject,qtype:qtype,question:question,options:options,answer:answer,source:source,note:note})})
-        .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
-        .then(function(res){
-          send.disabled=false; send.textContent='提交投稿';
-          if(res.ok&&res.j.success){
-            tip('投稿成功！管理员审核后会尽快入库，谢谢你的贡献。',true);
-            document.getElementById('subQuestion').value='';
-            document.getElementById('subOptions').value='';
-            document.getElementById('subAnswer').value='';
-            document.getElementById('subSource').value='';
-            document.getElementById('subNote').value='';
-            setTimeout(function(){ show(false); }, 1800);
-          } else {
-            tip((res.j&&res.j.error)||'提交失败，请重试',false);
-          }
-        })
-        .catch(function(e){ send.disabled=false; send.textContent='提交投稿'; tip('网络错误：'+e.message,false); });
-    }
-  });
-})();
-</script>
-"""
-
-
-# ============================================================
 # 复习页模板（三科共用；math 模式额外引入 KaTeX）
 # ============================================================
 REVIEW_HTML = r"""<!DOCTYPE html>
@@ -2093,7 +1843,6 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   function save(){ try{ localStorage.setItem(storeKey, JSON.stringify({st:statusMap,rv:revMap,pm:planMap})); }catch(e){} }
   function st(it){ return statusMap[it.id] || it["状态"] || "待复习"; }
   function setSt(id,v){ statusMap[id]=v; save(); }
-  function lastRev(it){ return (planMap[it.id]&&planMap[it.id].last) || revMap[it.id] || it["最近复习"] || it["日期"] || ""; }
   function nextRev(it){ return (planMap[it.id]&&planMap[it.id].next) || ""; }
   function setRev(id,d){ revMap[id]=d; save(); }
   function daysBetween(d1,d2){
@@ -2890,14 +2639,6 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
 .sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
 .sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
-.sel-group{display:flex;gap:6px;flex-wrap:nowrap;min-width:0;}
-.sel-group select{flex:0 1 auto;min-width:0;max-width:46vw;}
 .toolbar select,.toolbar button{font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;}
 .toolbar button.primary{background:var(--accent-d);color:#fff;border-color:var(--accent-d);font-weight:600;}
 .toolbar button.on{background:var(--accent);border-color:var(--accent);color:#1A1B1C;font-weight:600;}
@@ -3463,21 +3204,14 @@ function bootTiku(){
         });
       });
       }
-      $("btnShowA").addEventListener("click",function(){
-        if(revealed) return;
-        revealed=true; renderAnswer();
-        $("btnOK").style.display="inline-block";
-        $("btnNO").style.display="inline-block";
-      });
-    }else{
-      // 无选项题：显示答案后判定
-      $("btnShowA").addEventListener("click",function(){
-        if(revealed) return;
-        revealed=true; renderAnswer();
-        $("btnOK").style.display="inline-block";
-        $("btnNO").style.display="inline-block";
-      });
     }
+    // 有选项 / 无选项题共用：显示答案后判定
+    $("btnShowA").addEventListener("click",function(){
+      if(revealed) return;
+      revealed=true; renderAnswer();
+      $("btnOK").style.display="inline-block";
+      $("btnNO").style.display="inline-block";
+    });
     $("btnOK").addEventListener("click",markOK);
     $("btnNO").addEventListener("click",markNO);
     $("btnSkip").addEventListener("click",function(){ if(idx<list.length-1){idx++;show();} else {idx=0;show();} });
@@ -3572,17 +3306,6 @@ function bootTiku(){
       nextId++;
     });
     return out.trim();
-  }
-  function showManualExport(txt){
-    var box=$("expBox"), ta=$("expText");
-    ta.value=txt;
-    box.style.display="block";
-    ta.select();
-    ta.setSelectionRange(0, txt.length);
-    var copied=copyText(txt);
-    basket=[]; save(); reload(); stats();
-    showToast(copied ? "已复制到剪贴板。请粘贴到《错题本.md》末尾后运行 build.py。" :
-      "错题文本已生成，请全选复制后粘贴到《错题本.md》末尾。", 6000);
   }
   $("btnExport").addEventListener("click",async function(){
     if(!basket.length){ showToast("错题篮子为空，先做题并把错题记入篮子。"); return; }

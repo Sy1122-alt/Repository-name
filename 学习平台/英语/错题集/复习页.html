@@ -10156,7 +10156,6 @@ window.__TIKU_SIMPLE__ = [
   function save(){ try{ localStorage.setItem(storeKey, JSON.stringify({st:statusMap,rv:revMap,pm:planMap})); }catch(e){} }
   function st(it){ return statusMap[it.id] || it["状态"] || "待复习"; }
   function setSt(id,v){ statusMap[id]=v; save(); }
-  function lastRev(it){ return (planMap[it.id]&&planMap[it.id].last) || revMap[it.id] || it["最近复习"] || it["日期"] || ""; }
   function nextRev(it){ return (planMap[it.id]&&planMap[it.id].next) || ""; }
   function setRev(id,d){ revMap[id]=d; save(); }
   function daysBetween(d1,d2){
