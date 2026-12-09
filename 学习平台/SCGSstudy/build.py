@@ -930,7 +930,7 @@ def convert_fracs(s):
     return s
 
 def _wrap_cmd(s):
-    """\begin{cases}...\end{cases} \sqrt{...} \frac{a}{b} \lim_{...} x^{...} 整体包 $"""
+    r"""\begin{cases}...\end{cases} \sqrt{...} \frac{a}{b} \lim_{...} x^{...} 整体包 $"""
     cmds = [('\\sqrt[3]{', 8), ('\\sqrt{', 5), ('\\frac{', 5), ('\\lim_{', 5)]
     out = []
     i = 0
@@ -989,7 +989,7 @@ def _math_sym(m):
     return '$' + t + '$'
 
 def _brace_case(s):
-    """分段函数 f(x)={a; b} → f(x)=\begin{cases}a \\ b\end{cases}"""
+    r"""分段函数 f(x)={a; b} → f(x)=\begin{cases}a \\ b\end{cases}"""
     while True:
         m = re.search(r'(?<=[=(])\{', s)
         if not m:
