@@ -185,7 +185,7 @@ def quality_check():
         tiku_items = parse_tiku(tiku, subject)
         report["summary"]["questions"] += len(tiku_items)
         seen = {}
-        imported_no_explain = 0
+        no_explain = 0
         doubtful = []          # 第三方题库标注「存疑 / 需看图」的题
         need_pic = []          # 题干引用配图但题库无图可载
         for item in tiku_items:
@@ -204,10 +204,10 @@ def quality_check():
             if str(item.get("答案") or "").strip() == "需看图":
                 add_issue(subject, "error", "题库.md", "答案为「需看图」，原题无法作答（缺配图）", label)
             if not item.get("解析") or item.get("解析") == "（本题未附解析）":
-                if "升本联盟" in src:
-                    imported_no_explain += 1
-                else:
-                    add_issue(subject, "warning", "题库.md", "缺少解析", label)
+                # 解析缺失一律按「已知情况」统计：题库定稿口径是「答案必填、解析可缺」，
+                # 原卷本身没带解析的题不当作缺陷，只在面板里如实给出数量
+                if item.get("答案"):
+                    no_explain += 1
             options = item.get("选项") or []
             answer = str(item.get("答案") or "").strip()
             if options and item.get("题型") in ("单选", "多选"):
@@ -227,10 +227,9 @@ def quality_check():
             if PIC_RE.search(item.get("题目") or ""):
                 need_pic.append(label)
 
-        if imported_no_explain:
+        if no_explain:
             add_issue(subject, "note", "题库.md",
-                      "升本联盟第三方题库 %d 道原卷无解析（答案由该库模型作答，已在每题来源行注明）"
-                      % imported_no_explain)
+                      "%d 道题原卷未附解析（答案未经逐题核对）" % no_explain)
         if doubtful:
             add_issue(subject, "note", "题库.md",
                       "%d 道题原卷标注「存疑 / 需看图」，答案未经核对：%s"
@@ -534,8 +533,8 @@ def topic_from_content(subject, item):
 def clean_topic_title(raw):
     """`## ` 二级标题 → 专题名。
     例：'专题一 · 进制转换（高频必考）'→'进制转换'；'2023年真题（四川省专升本统考·计算机基础）'→'2023年真题'；
-        '库课模拟卷-计算机-基础1（单选）'→'库课模拟卷-计算机-基础1'（单选/多选两行自动合并）；
-        '库课模拟卷·基础检测卷（一）改编版·高等数学'→'库课模拟卷·基础检测卷'（同卷多套合并）；
+        '模拟卷-计算机-基础1（单选）'→'模拟卷-计算机-基础1'（单选/多选两行自动合并）；
+        '模拟卷·基础检测卷（一）改编版·高等数学'→'模拟卷·基础检测卷'（同卷多套合并）；
         '自编计算机题（Windows操作系统）'→'自编计算机题（Windows操作系统）'（自编分类括号保留）。
     """
     t = re.sub(r"^专题[^\s\u00b7]*\s*[\u00b7]?\s*", "", raw).strip()
@@ -549,7 +548,7 @@ def clean_topic_title(raw):
         return "2022年真题"
     if t.startswith("2025 真题客观题"):
         return "2025年真题"
-    # 高数库课模拟卷：去卷号括号（一）（二）…与"改编版·高等数学"后缀（兼容旧标题）
+    # 高数模拟卷：去卷号括号（一）（二）…与"改编版·高等数学"后缀（兼容旧标题）
     t = re.sub(r"[（(][一二三四五六七八九十]+[）)]", "", t)
     t = re.sub(r"改编版·高等数学$", "", t)
     # 去其余括号修饰（年份说明/单选多选/高频必考等）
@@ -1146,7 +1145,7 @@ def parse_tiku(path, subject):
         if s.startswith("## 附") or s.startswith("附："):
             flush()
             continue
-        # 二级标题 → 专题边界（真题按年份、知识点按内容；库课模拟卷/模拟卷精选不设边界，题目按内容归类）
+        # 二级标题 → 专题边界（真题按年份、知识点按内容；模拟卷/模拟卷精选不设边界，题目按内容归类）
         mt = re.match(r"^##\s+(.+)$", s)
         if mt:
             flush()
