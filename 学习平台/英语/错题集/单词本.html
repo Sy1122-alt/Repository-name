@@ -38683,12 +38683,13 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
 
 <div id="aiFab" title="AI 学习助手">🤖</div>
 <div id="aiPanel" style="display:none;">
-  <div id="aiHead"><span>AI 学习助手</span><button id="aiClose" aria-label="关闭">×</button></div>
+  <div id="aiHead"><span>AI 学习助手</span><button id="aiMax" title="放大 / 还原" aria-label="放大或还原">⤢</button><button id="aiClose" aria-label="关闭">×</button></div>
   <div id="aiMsgs"></div>
   <div id="aiInputRow">
     <input id="aiInput" placeholder="问学习问题，或点题目的「AI讲题」…" maxlength="2000">
     <button id="aiSend">发送</button>
   </div>
+  <div id="aiResize" title="拖动调整大小"></div>
 </div>
 <style>
 #aiFab{position:fixed;right:16px;bottom:78px;width:52px;height:52px;border-radius:50%;
@@ -38696,12 +38697,20 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:9999;
   box-shadow:0 4px 14px rgba(79,124,247,.4);-webkit-tap-highlight-color:transparent;user-select:none;}
 #aiPanel{position:fixed;right:16px;bottom:144px;width:min(360px,calc(100vw - 32px));height:min(480px,calc(100vh - 120px));
-  background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:9999;
+  background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:9999;box-sizing:border-box;
   display:flex;flex-direction:column;overflow:hidden;border:1px solid #E4E3DD;}
 #aiHead{background:linear-gradient(135deg,#4F7CF7,#6A5AF9);color:#fff;padding:10px 14px;
-  font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center;}
-#aiClose{background:rgba(255,255,255,.2);border:none;color:#fff;width:26px;height:26px;
-  border-radius:50%;font-size:16px;line-height:1;cursor:pointer;}
+  font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center;
+  gap:8px;cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;}
+#aiHead span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#aiHead button{background:rgba(255,255,255,.2);border:none;color:#fff;width:26px;height:26px;min-width:26px;
+  border-radius:50%;font-size:14px;line-height:1;cursor:pointer;}
+#aiMax{font-size:13px;}
+#aiResize{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;z-index:3;touch-action:none;
+  background:
+    linear-gradient(135deg,transparent 46%,#C9C7BF 46%,#C9C7BF 54%,transparent 54%) 6px 6px/8px 8px no-repeat,
+    linear-gradient(135deg,transparent 46%,#C9C7BF 46%,#C9C7BF 54%,transparent 54%) 11px 11px/8px 8px no-repeat;
+  border-bottom-right-radius:13px;}
 #aiMsgs{flex:1;overflow-y:auto;padding:12px;background:#FAF9F6;display:flex;flex-direction:column;gap:8px;font-size:14px;}
 .ai-msg{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;word-break:break-word;line-height:1.55;}
 .ai-user{align-self:flex-end;background:#4F7CF7;color:#fff;border-bottom-right-radius:4px;}
@@ -38714,7 +38723,7 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
 #aiInputRow{display:flex;gap:8px;padding:10px;border-top:1px solid #E4E3DD;background:#fff;}
 #aiInput{flex:1;border:1px solid #D8D6CF;border-radius:10px;padding:8px 11px;font-size:14px;outline:none;min-width:0;}
 #aiInput:focus{border-color:#4F7CF7;}
-#aiSend{background:#4F7CF7;color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:14px;cursor:pointer;font-weight:600;}
+#aiSend{background:#4F7CF7;color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:14px;cursor:pointer;font-weight:600;position:relative;z-index:5;}
 @media (max-width:480px){#aiPanel{right:8px;bottom:140px;width:calc(100vw - 16px);}}
 </style>
 <script>
@@ -38731,10 +38740,88 @@ try{var _sync=JSON.parse(localStorage.getItem("errorbook_sync")||"null");if(_syn
   function toggle(force){
     open=(typeof force==="boolean")?force:!open;
     panel.style.display=open?"flex":"none";
+    if(open&&geom) apply(geom);
     if(open&&input) input.focus();
   }
   fab.addEventListener("click",function(){ toggle(); });
   if(close) close.addEventListener("click",function(){ toggle(false); });
+
+  /* ---------- 面板拖动 / 缩放 / 最大化 ---------- */
+  var GKEY="ai_panel_geom", MINW=260, MINH=240;
+  var head=document.getElementById("aiHead");
+  var maxBtn=document.getElementById("aiMax");
+  var rz=document.getElementById("aiResize");
+  var geom=null, prevGeom=null;
+  function vw(){ return window.innerWidth||document.documentElement.clientWidth||0; }
+  function vh(){ return window.innerHeight||document.documentElement.clientHeight||0; }
+  function clamp(g){
+    var W=vw(), H=vh();
+    g.w=Math.max(MINW,Math.min(g.w,W-8));
+    g.h=Math.max(MINH,Math.min(g.h,H-8));
+    g.x=Math.max(0,Math.min(g.x,W-g.w));
+    g.y=Math.max(0,Math.min(g.y,H-g.h));
+    return g;
+  }
+  function apply(g){
+    if(!g) return;
+    g=clamp({x:g.x,y:g.y,w:g.w,h:g.h});
+    geom={x:g.x,y:g.y,w:g.w,h:g.h};
+    panel.style.left=g.x+"px"; panel.style.top=g.y+"px";
+    panel.style.right="auto"; panel.style.bottom="auto";
+    panel.style.width=g.w+"px"; panel.style.height=g.h+"px";
+  }
+  function persist(){ try{ localStorage.setItem(GKEY,JSON.stringify(geom)); }catch(e){} }
+  function rectNow(){ var r=panel.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}; }
+
+  function bindDrag(el,kind){
+    if(!el) return;
+    el.addEventListener("pointerdown",function(e){
+      if(e.button!==undefined&&e.button!==0) return;
+      if(kind==="move"&&e.target&&e.target.closest&&e.target.closest("button")) return;
+      e.preventDefault();
+      var start=rectNow(), sx=e.clientX, sy=e.clientY;
+      try{ el.setPointerCapture&&el.setPointerCapture(e.pointerId); }catch(x){}
+      function mv(ev){
+        var dx=ev.clientX-sx, dy=ev.clientY-sy;
+        if(kind==="move") apply({x:start.x+dx,y:start.y+dy,w:start.w,h:start.h});
+        else apply({x:start.x,y:start.y,w:start.w+dx,h:start.h+dy});
+      }
+      function up(ev){
+        el.removeEventListener("pointermove",mv);
+        el.removeEventListener("pointerup",up);
+        el.removeEventListener("pointercancel",up);
+        try{ el.releasePointerCapture&&el.releasePointerCapture(ev.pointerId); }catch(x){}
+        prevGeom=null; if(maxBtn) maxBtn.textContent="⤢";
+        persist();
+      }
+      el.addEventListener("pointermove",mv);
+      el.addEventListener("pointerup",up);
+      el.addEventListener("pointercancel",up);
+    });
+  }
+  bindDrag(head,"move");
+  bindDrag(rz,"resize");
+
+  if(maxBtn) maxBtn.addEventListener("click",function(){
+    if(!geom) geom=rectNow();
+    if(prevGeom){
+      var back=prevGeom; prevGeom=null;
+      apply(back); maxBtn.textContent="⤢";
+    }else{
+      prevGeom={x:geom.x,y:geom.y,w:geom.w,h:geom.h};
+      apply({x:8,y:8,w:vw()-16,h:vh()-16});
+      maxBtn.textContent="⤡";
+    }
+    persist();
+  });
+
+  // 恢复上次的位置与大小（跨页面、跨刷新共用）
+  try{
+    var g0=JSON.parse(localStorage.getItem(GKEY)||"null");
+    if(g0&&typeof g0.x==="number"&&typeof g0.w==="number") geom=clamp({x:g0.x,y:g0.y,w:g0.w,h:g0.h});
+  }catch(e){}
+  if(geom) apply(geom);
+  window.addEventListener("resize",function(){ if(geom) apply(geom); });
   function escAI(x){ return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
   function plainMath(x){
     return String(x)
