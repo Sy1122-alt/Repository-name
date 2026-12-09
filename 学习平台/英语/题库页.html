@@ -648,6 +648,8 @@ function bootTiku(){
     // 两次点击确认（避免原生弹窗在 file:// 下的不稳定）
     if(this._arm){
       done={}; basket=[]; nextId=BASE_QID; save();
+      // 重置时间戳：云端合并时据此判断「以清空后的为准」，否则另一端会把旧进度并集回来
+      try{ localStorage.setItem("英语_reset_at", String(Date.now())); }catch(e){}
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
       showToast("已重置本学科刷题进度，正在刷新...");
@@ -757,6 +759,18 @@ function bootTiku(){
         });
         localStorage.setItem(lkey, JSON.stringify(existing));
       }
+    }catch(e){}
+    // 重新存入的题如果之前被删过，要解除删除标记，否则复习页/首页仍然隐藏它
+    try{
+      var _dk="英语_errorbook_deleted";
+      var _dv=JSON.parse(localStorage.getItem(_dk)||"{}");
+      var _hit=false;
+      localErrors.forEach(function(ne){
+        var id=String(ne.id);
+        if(Array.isArray(_dv)){ var i=_dv.indexOf(id); if(i>=0){ _dv.splice(i,1); _hit=true; } }
+        else if(_dv && typeof _dv==="object" && _dv[id]!==undefined){ delete _dv[id]; _hit=true; }
+      });
+      if(_hit) localStorage.setItem(_dk, JSON.stringify(_dv));
     }catch(e){}
     basket=[]; save(); reload(); stats();
     $("expBox").style.display="none";
@@ -1057,6 +1071,6 @@ function bootTiku(){
   window.AIAsk=ask;
 })();
 </script>
-<script defer src="../SCGSstudy/sync.js?v=20261201a"></script>
+<script defer src="../SCGSstudy/sync.js?v=20261209a"></script>
 </body>
 </html>

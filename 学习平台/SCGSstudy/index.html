@@ -197,11 +197,22 @@ window.__QUALITY__ = {
   var total=0, box=document.getElementById("dailyList");
   subjects.forEach(function(subject){
     var _added=0;
-    // 本设备点过「删除所有错题」：不再统计题库错题
-    try{ if(parseInt(localStorage.getItem(subject.name+"_errorbook_deleted_all")||"0",10)>0) subject.items=[]; }catch(e){}
+    // 删除标记（墓碑）：按题号过滤，兼容旧版纯 id 数组。
+    // 以前这里只看旧的「删除所有错题」开关，所以电脑端删掉的错题在手机上仍被统计。
+    var _delSet={};
+    try{
+      var _ra=parseInt(localStorage.getItem(subject.name+"_errorbook_restored_at")||"0",10)||0;
+      var _dv=JSON.parse(localStorage.getItem(subject.name+"_errorbook_deleted")||"{}");
+      if(Array.isArray(_dv)){ _dv.forEach(function(id){ if(1>=_ra) _delSet[String(id)]=1; }); }
+      else if(_dv && typeof _dv==="object"){
+        Object.keys(_dv).forEach(function(id){ if((Number(_dv[id])||0)>=_ra) _delSet[id]=1; });
+      }
+    }catch(e){}
+    if(Object.keys(_delSet).length) subject.items=subject.items.filter(function(it){ return !_delSet[String(it.id)]; });
     // 合并本地存储的错题（手机APK/离线环境自动存入的）
     try{
       var _local=JSON.parse(localStorage.getItem(subject.name+"_errorbook_local")||"[]");
+      _local=_local.filter(function(le){ return !_delSet[String(le.id)]; });
       _local.forEach(function(le){
         // 按id去重：不同题目即使答案相同也保留
         var dup=subject.items.find(function(it){ return it.id===le.id; });
@@ -486,6 +497,6 @@ window.__QUALITY__ = {
   window.AIAsk=ask;
 })();
 </script>
-<script defer src="sync.js?v=20261201a"></script>
+<script defer src="sync.js?v=20261209a"></script>
 </body>
 </html>

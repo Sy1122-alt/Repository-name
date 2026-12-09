@@ -1959,38 +1959,65 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   "use strict";
   var MATH = __MATH_MODE__;
   var ALL = (window.__DATA__||[]).slice();
-  // 旧「删除所有错题」开关：存 1 表示开；迁移后写成 0，便于同步覆盖云端旧值
-  function deletedAllFlag(){
-    try{ return parseInt(localStorage.getItem("__SUBJECT___errorbook_deleted_all")||"0",10)>0; }catch(e){ return false; }
+  /* ---------- 删除记录（墓碑） ----------
+   * 结构 {"题目id": 删除时间戳}，兼容旧版纯 id 数组。
+   * 为什么要带时间：云端同步按并集合并数组，「恢复已删除」如果把列表清空，
+   * 另一端的旧删除记录会立刻被并回来，等于恢复无效。带上时间后，
+   * 只隐藏「删除时间晚于恢复时间」的题，恢复才真正生效。
+   */
+  var DEL_KEY = "__SUBJECT___errorbook_deleted";
+  var RESTORED_KEY = "__SUBJECT___errorbook_restored_at";
+  function parseDelRaw(raw){
+    var m={};
+    try{ var v=JSON.parse(raw||"{}"); }catch(e){ return m; }
+    if(Array.isArray(v)){ v.forEach(function(id){ m[String(id)]=1; }); }
+    else if(v && typeof v==="object"){ Object.keys(v).forEach(function(id){ m[id]=Number(v[id])||0; }); }
+    return m;
   }
-  // 旧版「删除所有错题」用的是一次性永久开关，会把之后新增的错题也一直隐藏。
+  function restoredAt(){
+    try{ return parseInt(localStorage.getItem(RESTORED_KEY)||"0",10)||0; }catch(e){ return 0; }
+  }
+  function delMap(){
+    var m=parseDelRaw(localStorage.getItem(DEL_KEY)), ra=restoredAt();
+    Object.keys(m).forEach(function(id){ if(m[id]<ra) delete m[id]; });
+    return m;
+  }
+  var DELETED = delMap();
+  function markDeleted(ids){
+    var m=parseDelRaw(localStorage.getItem(DEL_KEY)), now=Date.now();
+    (ids||[]).forEach(function(id){ m[String(id)]=now; });
+    try{ localStorage.setItem(DEL_KEY, JSON.stringify(m)); }catch(e){}
+    DELETED=delMap();
+  }
+  // 只清记录、不删题：恢复用
+  window.SCGS_RESTORE_DELETED=function(){
+    try{
+      localStorage.setItem(RESTORED_KEY, String(Date.now()));
+      localStorage.setItem(DEL_KEY, "{}");
+      localStorage.setItem("__SUBJECT___errorbook_deleted_all", "0");
+    }catch(e){}
+    reloadAfterSync();
+  };
+  // 旧「删除所有错题」开关是一次性永久开关，会把之后新增的错题也一直隐藏。
   // 迁移成按题号记录：只隐藏当时已有的题，之后新增的错题正常显示，并清掉这个开关。
   try{
     var _flagRaw=null;
     try{ _flagRaw=localStorage.getItem("__SUBJECT___errorbook_deleted_all"); }catch(e){}
     if(_flagRaw!==null && _flagRaw!=="0"){
-      var _migKey="__SUBJECT___errorbook_deleted";
-      var _mig=JSON.parse(localStorage.getItem(_migKey)||"[]")||[];
-      ALL.forEach(function(it){ if(_mig.indexOf(String(it.id))<0) _mig.push(String(it.id)); });
-      localStorage.setItem(_migKey,JSON.stringify(_mig));
+      markDeleted(ALL.map(function(it){ return String(it.id); }));
       localStorage.setItem("__SUBJECT___errorbook_deleted_all","0");
     }
   }catch(e){}
-  // 本设备删除过的单题（错题本.md 题库错题）
-  try{
-    var _delIds=JSON.parse(localStorage.getItem("__SUBJECT___errorbook_deleted")||"[]")||[];
-    if(_delIds.length) ALL=ALL.filter(function(it){ return _delIds.indexOf(String(it.id))<0; });
-  }catch(e){}
+  // 本设备删除过的单题（题库错题按题号，本地错题按 L- 题号，统一过滤）
+  DELETED = delMap();
+  if(Object.keys(DELETED).length) ALL=ALL.filter(function(it){ return !DELETED[String(it.id)]; });
   var TIKU = (window.__TIKU_SIMPLE__||[]).slice();
   // 合并本地存储的错题（手机APK/离线环境自动存入的）
   try{
     var _lkey="__SUBJECT___errorbook_local";
     var _local=JSON.parse(localStorage.getItem(_lkey)||"[]");
-    // 已点「删除所有错题」或单题删除过的本地错题，即使云端同步把它们带回来也不再显示
-    try{ if(deletedAllFlag()) _local=[]; }catch(e){}
-    if(typeof _delIds!=="undefined"&&_delIds&&_delIds.length){
-      _local=_local.filter(function(le){ return _delIds.indexOf(String(le.id))<0; });
-    }
+    // 已删除的本地错题：即使云端并集合并把它们带回来也不再显示
+    _local=_local.filter(function(le){ return !DELETED[String(le.id)]; });
     // 题目规范化：去掉LaTeX标记和命令，统一纯文本后再匹配
     function normQ(s){
       return (s||"").replace(/\$([^$]*)\$/g, function(_,m){
@@ -2223,12 +2250,9 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   function show(){
     var box=$("card");
     if(!list.length){
-      var _deleted="";
-      try{ _deleted=localStorage.getItem("__SUBJECT___errorbook_deleted")||""; }catch(e){}
-      var _delN=0;
-      try{ _delN=(JSON.parse(_deleted||"[]")||[]).length; }catch(e){ _delN=0; }
+      var _delN=Object.keys(delMap()).length;
       if(_delN && !ALL.length){
-        box.innerHTML='<div class="empty">已删除错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="localStorage.setItem(\'__SUBJECT___errorbook_deleted\',\'[]\');localStorage.setItem(\'__SUBJECT___errorbook_deleted_all\',\'0\');location.reload();" style="color:var(--accent);text-decoration:underline;">恢复本设备已删除的错题</a></div>';
+        box.innerHTML='<div class="empty">已删除错题（仅本设备不再显示，错题本.md 未改动）。<br>要彻底删除，请清空《错题本.md》中的该科错题后重新运行 build.py。<br><a href="javascript:void(0)" onclick="SCGS_RESTORE_DELETED()" style="color:var(--accent);text-decoration:underline;">恢复本设备已删除的错题</a></div>';
         return;
       }
       if($("btnDue") && $("btnDue").classList.contains("on")){
@@ -2389,20 +2413,12 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
     var p=$("btnPrev"); if(p) p.onclick=function(){ if(idx>0){idx--;revealed=false;show();} };
     var n=$("btnNext"); if(n) n.onclick=function(){ if(idx<list.length-1){idx++;revealed=false;show();} };
     var del=$("btnDel"); if(del) del.onclick=function(){
-      if(!confirm("确定删除这道错题？删除后需重新做题存入（题库错题删除后仅本设备不再显示）。")) return;
+      if(!confirm("确定删除这道错题？删除后本设备不再显示（可用「恢复已删除」找回），错题本.md 本身不动。")) return;
       try{
         var cur=list[idx];
-        // 统一写入删除标记：云端同步合并数组时，这个标记能防止被删的题被“合并”回来
-        var delKey="__SUBJECT___errorbook_deleted";
-        var darr=JSON.parse(localStorage.getItem(delKey)||"[]")||[];
-        if(darr.indexOf(String(cur.id))<0) darr.push(String(cur.id));
-        localStorage.setItem(delKey,JSON.stringify(darr));
-        if(String(cur.id||"").indexOf("L-")===0){
-          var lkey="__SUBJECT___errorbook_local";
-          var arr=JSON.parse(localStorage.getItem(lkey)||"[]");
-          arr=arr.filter(function(x){ return x.id!==cur.id; });
-          localStorage.setItem(lkey,JSON.stringify(arr));
-        }
+        // 只写删除标记（题号+时间），不销毁数据：这样「恢复已删除」还能把它找回来。
+        // 云端同步按并集合并，标记能防止被删的题被“合并”回来。
+        markDeleted([String(cur.id)]);
       }catch(e){}
       reloadAfterSync();
     };
@@ -2433,6 +2449,8 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
   $("btnReset").onclick=function(){
     if(this._arm){
       statusMap={}; revMap={}; planMap={}; save();
+      // 重置时间戳：云端合并时据此判断「以清空后的为准」，否则另一端会把旧进度并集回来
+      try{ localStorage.setItem("__SUBJECT___reset_at", String(Date.now())); }catch(e){}
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
       // 先推云端再刷新，避免 reload 打断防抖推送后又被云端旧进度覆盖
@@ -2446,31 +2464,24 @@ window.__TIKU_SIMPLE__ = __TIKU_SIMPLE_JSON__;
     }
   };
   var clearAll=$("btnClearAll"); if(clearAll) clearAll.onclick=function(){
-    if(!confirm("确定删除所有错题？将同时清除本设备上的题库错题与本地错题（错题本.md 文件本身不动，仅本设备不再显示），此操作不可恢复！")) return;
+    if(!confirm("确定删除所有错题？本设备将不再显示这些错题（可用「恢复已删除」找回），错题本.md 文件本身不动。")) return;
     try{
       var lkey="__SUBJECT___errorbook_local";
-      var delKey="__SUBJECT___errorbook_deleted";
-      var darr=JSON.parse(localStorage.getItem(delKey)||"[]")||[];
-      // 只把“当前这批”题记入删除标记；以后新增的错题不会再被隐藏
-      ALL.forEach(function(it){ if(darr.indexOf(String(it.id))<0) darr.push(String(it.id)); });
-      localStorage.setItem(delKey,JSON.stringify(darr));
-      localStorage.setItem(lkey,"[]");
+      var localArr=JSON.parse(localStorage.getItem(lkey)||"[]")||[];
+      // 题库错题和本地错题都要记删除标记，否则云端并集合并会把本地错题原样并回来。
+      // 不删除本地错题原始数据，只靠标记隐藏，恢复时才能找回来。
+      markDeleted(ALL.concat(localArr).map(function(it){ return String(it.id); }));
     }catch(e){}
     reloadAfterSync();
   };
   var restoreDel=$("btnRestoreDeleted");
   if(restoreDel){
     try{
-      var _delNow=JSON.parse(localStorage.getItem("__SUBJECT___errorbook_deleted")||"[]")||[];
-      if(_delNow.length || deletedAllFlag()) restoreDel.style.display="";
+      if(Object.keys(delMap()).length) restoreDel.style.display="";
     }catch(e){}
     restoreDel.onclick=function(){
       if(!confirm("恢复本设备已删除的错题？（将恢复单题删除与全部删除的记录）")) return;
-      try{
-        localStorage.setItem("__SUBJECT___errorbook_deleted","[]");
-        localStorage.setItem("__SUBJECT___errorbook_deleted_all","0");
-      }catch(e){}
-      reloadAfterSync();
+      window.SCGS_RESTORE_DELETED();
     };
   }
   $("btnExportLocal").onclick=function(){
@@ -2741,7 +2752,7 @@ def build_review(sub):
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261209a"></script>' + "\n</body>")
     out = d / "复习页.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2755,7 +2766,7 @@ def build_wordcard(sub):
     html = (WORD_HTML
             .replace("__WORDS_JSON__", js_safe(items))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261209a"></script>' + "\n</body>")
     out = d / "单词卡.html"
     out.write_text(html, encoding="utf-8")
     return items
@@ -2802,7 +2813,7 @@ def build_wordbook(sub):
     html = (tpl
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261209a"></script>' + "\n</body>")
     out = d / "单词本.html"
     out.write_text(html, encoding="utf-8")
     return words
@@ -2818,7 +2829,7 @@ def build_shengci(sub):
             .replace("__WORDS_JSON__", js_safe(words))
             .replace("__MANUAL_JSON__", js_safe(manual))
             .replace("__INDEX__", "../../SCGSstudy/index.html"))
-    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../../SCGSstudy/sync.js?v=20261209a"></script>' + "\n</body>")
     out = d / "生词本.html"
     out.write_text(html, encoding="utf-8")
     return len(manual)
@@ -3477,6 +3488,8 @@ function bootTiku(){
     // 两次点击确认（避免原生弹窗在 file:// 下的不稳定）
     if(this._arm){
       done={}; basket=[]; nextId=BASE_QID; save();
+      // 重置时间戳：云端合并时据此判断「以清空后的为准」，否则另一端会把旧进度并集回来
+      try{ localStorage.setItem("__SUBJECT___reset_at", String(Date.now())); }catch(e){}
       this._arm=false; this.textContent="重置进度";
       this.style.background=""; this.style.color="";
       showToast("已重置本学科刷题进度，正在刷新...");
@@ -3587,6 +3600,18 @@ function bootTiku(){
         localStorage.setItem(lkey, JSON.stringify(existing));
       }
     }catch(e){}
+    // 重新存入的题如果之前被删过，要解除删除标记，否则复习页/首页仍然隐藏它
+    try{
+      var _dk="__SUBJECT___errorbook_deleted";
+      var _dv=JSON.parse(localStorage.getItem(_dk)||"{}");
+      var _hit=false;
+      localErrors.forEach(function(ne){
+        var id=String(ne.id);
+        if(Array.isArray(_dv)){ var i=_dv.indexOf(id); if(i>=0){ _dv.splice(i,1); _hit=true; } }
+        else if(_dv && typeof _dv==="object" && _dv[id]!==undefined){ delete _dv[id]; _hit=true; }
+      });
+      if(_hit) localStorage.setItem(_dk, JSON.stringify(_dv));
+    }catch(e){}
     basket=[]; save(); reload(); stats();
     $("expBox").style.display="none";
     if(serverOk){
@@ -3692,7 +3717,7 @@ def build_tiku(sub, base_qid):
             .replace("__INDEX__", "../SCGSstudy/index.html"))
     html = html.replace("var MATH = __MATH_MODE__;",
                         "var MATH = %s;" % ("true" if mode == "math" else "false"))
-    html = html.replace("</body>", AI_HTML + '<script defer src="../SCGSstudy/sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="../SCGSstudy/sync.js?v=20261209a"></script>' + "\n</body>")
     out = d / "题库页.html"
     out.write_text(html, encoding="utf-8")
     return {"items": items, "out": out}
@@ -3741,7 +3766,7 @@ def build_index(per_subject, tiku_info):
             .replace("__WORD_CARDS__", word_cards)
             .replace("__DAILY_JSON__", js_safe(daily_data))
             .replace("__QUALITY_JSON__", js_safe(quality)))
-    html = html.replace("</body>", AI_HTML + '<script defer src="sync.js?v=20261201a"></script>' + "\n</body>")
+    html = html.replace("</body>", AI_HTML + '<script defer src="sync.js?v=20261209a"></script>' + "\n</body>")
     out = BASE / "index.html"
     out.write_text(html, encoding="utf-8")
 
@@ -3837,11 +3862,22 @@ window.__QUALITY__ = __QUALITY_JSON__;
   var total=0, box=document.getElementById("dailyList");
   subjects.forEach(function(subject){
     var _added=0;
-    // 本设备点过「删除所有错题」：不再统计题库错题
-    try{ if(parseInt(localStorage.getItem(subject.name+"_errorbook_deleted_all")||"0",10)>0) subject.items=[]; }catch(e){}
+    // 删除标记（墓碑）：按题号过滤，兼容旧版纯 id 数组。
+    // 以前这里只看旧的「删除所有错题」开关，所以电脑端删掉的错题在手机上仍被统计。
+    var _delSet={};
+    try{
+      var _ra=parseInt(localStorage.getItem(subject.name+"_errorbook_restored_at")||"0",10)||0;
+      var _dv=JSON.parse(localStorage.getItem(subject.name+"_errorbook_deleted")||"{}");
+      if(Array.isArray(_dv)){ _dv.forEach(function(id){ if(1>=_ra) _delSet[String(id)]=1; }); }
+      else if(_dv && typeof _dv==="object"){
+        Object.keys(_dv).forEach(function(id){ if((Number(_dv[id])||0)>=_ra) _delSet[id]=1; });
+      }
+    }catch(e){}
+    if(Object.keys(_delSet).length) subject.items=subject.items.filter(function(it){ return !_delSet[String(it.id)]; });
     // 合并本地存储的错题（手机APK/离线环境自动存入的）
     try{
       var _local=JSON.parse(localStorage.getItem(subject.name+"_errorbook_local")||"[]");
+      _local=_local.filter(function(le){ return !_delSet[String(le.id)]; });
       _local.forEach(function(le){
         // 按id去重：不同题目即使答案相同也保留
         var dup=subject.items.find(function(it){ return it.id===le.id; });

@@ -28,7 +28,8 @@
   var BOOT_KEY = 'scgs_sync_booted';
   var RELOAD_KEY = 'scgs_sync_reload_at';
   var SUBJECTS = ['高数', '计算机', '英语'];
-  var SUFFIXES = ['_cuowuji_v2', '_errorbook_local', '_errorbook_deleted', '_errorbook_deleted_all', '_tiku_v1'];
+  var SUFFIXES = ['_cuowuji_v2', '_errorbook_local', '_errorbook_deleted', '_errorbook_deleted_all', '_tiku_v1',
+    '_errorbook_restored_at', '_reset_at'];
 
   // 参与同步的本地数据键（学习数据，不含题库本体）
   var WHITELIST = ['yingyu_shengci_v1', 'yingyu_wordbook_v1', 'yingyu_cloze_full'];
@@ -183,7 +184,34 @@
 
   /* ---------------- 合并策略 ---------------- */
   // 对象递归合并；数组按 id 并集（本地同 id 优先）；其余本地优先。
-  function mergeValue(local, cloud) {
+  // 并集只能表达「新增」，表达不了「删除」，所以删除类数据单独处理：
+  //   _errorbook_deleted     {题目id: 删除时间戳}，两端并集、同 id 取较晚时间；
+  //   _errorbook_restored_at 恢复时间戳，取较大值；
+  //   _reset_at              重置进度时间戳，取较大值。
+  function isTsMapKey(k) { return /_errorbook_deleted$/.test(k || ''); }
+  function isTsKey(k) { return /(_errorbook_restored_at|_reset_at)$/.test(k || ''); }
+
+  function mergeTsMap(local, cloud) {
+    var out = {};
+    function put(v) {
+      if (Array.isArray(v)) {           // 兼容旧版：纯 id 数组，时间按 1 记
+        v.forEach(function (id) { if (out[String(id)] === undefined) out[String(id)] = 1; });
+        return;
+      }
+      if (v && typeof v === 'object') {
+        Object.keys(v).forEach(function (id) {
+          var t = Number(v[id]) || 0;
+          if (out[id] === undefined || t > out[id]) out[id] = t;
+        });
+      }
+    }
+    put(cloud); put(local);
+    return out;
+  }
+
+  function mergeValue(local, cloud, key) {
+    if (isTsMapKey(key)) return mergeTsMap(local, cloud);
+    if (isTsKey(key)) return Math.max(Number(local) || 0, Number(cloud) || 0);
     if (local === undefined || local === null) return cloud;
     if (cloud === undefined || cloud === null) return local;
     if (Array.isArray(local) && Array.isArray(cloud)) {
@@ -238,22 +266,45 @@
   }
 
   /* ---------------- 拉取 + 合并 ---------------- */
+  // 「重置进度」也属于删除类操作：本地清空后，另一端的旧进度如果还做并集合并，
+  // 就会被整份并回来，看起来像重置失效。所以按 _reset_at 时间戳判断以谁为准。
+  function mergeProgress(key, local, row, rows) {
+    var subj = key.replace(/(_tiku_v1|_cuowuji_v2)$/, '');
+    var lr = 0;
+    try { lr = Number(readLocal(subj + '_reset_at')) || 0; } catch (e) {}
+    var cRow = rows[subj + '_reset_at'];
+    var cr = cRow ? (Number(cRow.value) || 0) : 0;
+    var cloudAt = Date.parse(row && row.updated_at) || 0;
+    // 云端有更晚的重置：整份以云端为准（通常是空进度，正是重置后的状态）
+    if (cr > lr) return row.value;
+    // 本设备的重置晚于云端这条记录：不要把重置前的旧进度并集回来
+    if (lr > 0 && lr > cloudAt) return local;
+    return mergeValue(local, row.value);
+  }
+
   function pullAndMerge(since) {
     var mark = new Date(Date.now() - 5000).toISOString();
     return ensureToken().then(function () {
       var q = '/rest/v1/study_sync?select=data_key,value,updated_at';
       if (since) q += '&updated_at=gt.' + encodeURIComponent(since);
       return requestAuthed(q);
-    }).then(function (rows) {
+    }).then(function (list) {
       var changed = false;
+      var rows = {};
+      (list || []).forEach(function (row) {
+        if (row && row.data_key && WHITELIST.indexOf(row.data_key) >= 0) rows[row.data_key] = row;
+      });
       suppressHook = true;
       try {
-        (rows || []).forEach(function (row) {
-          if (!row || !row.data_key || WHITELIST.indexOf(row.data_key) < 0) return;
-          var local = readLocal(row.data_key);
-          var merged = mergeValue(local, row.value);
+        Object.keys(rows).forEach(function (key) {
+          var row = rows[key];
+          var local = readLocal(key);
+          var merged;
+          if (/(_tiku_v1|_cuowuji_v2)$/.test(key)) merged = mergeProgress(key, local, row, rows);
+          else merged = mergeValue(local, row.value, key);
+          if (merged === undefined) return;
           if (stableStr(merged) !== stableStr(local)) {
-            writeLocal(row.data_key, merged);
+            writeLocal(key, merged);
             changed = true;
           }
         });
@@ -575,6 +626,7 @@
   window.SCGS_SYNC = {
     signIn: signIn, signUp: signUp, signOut: signOut,
     pull: pullAndMerge, push: pushAll,
-    user: function () { return session && session.user; }
+    user: function () { return session && session.user; },
+    _merge: mergeValue   // 仅供自测脚本调用
   };
 })();
