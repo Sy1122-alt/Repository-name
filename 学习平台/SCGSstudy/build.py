@@ -3062,6 +3062,19 @@ function bootTiku(){
       b.addEventListener("click",function(){ basket=basket.filter(function(x){return x!==b.getAttribute("data-rm");}); save(); reload(); stats(); });
     });
   }
+  function prefetchImages(){
+    try{
+      var seen={};
+      for(var k=1;k<=6;k++){
+        var nx=list[idx+k]; if(!nx) break;
+        var imgs=nx["图片"]||[];
+        for(var j=0;j<imgs.length;j++){
+          var s=imgs[j]; if(!s||seen[s]) continue; seen[s]=1;
+          var im=new Image(); im.decoding="async"; im.src=s;
+        }
+      }
+    }catch(e){}
+  }
   function show(){
     var box=$("card");
     if(!list.length){
@@ -3114,6 +3127,7 @@ function bootTiku(){
       +'</div>';
     html+='<div class="nav"><button id="btnPrev">‹ 上一题</button><span style="font-size:12px;color:var(--sub);align-self:center;">'+(idx+1)+' / '+list.length+'</span><button id="btnNext">下一题 ›</button></div>';
     box.innerHTML=html;
+    prefetchImages();
     box.querySelectorAll("a[data-similar]").forEach(function(link){
       link.addEventListener("click",function(e){
         e.preventDefault();
