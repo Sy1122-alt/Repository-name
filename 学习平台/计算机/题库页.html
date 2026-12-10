@@ -34,6 +34,8 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .word-clickable:hover{background:rgba(155,187,244,0.18);}
 .word-clickable.word-saved{background:rgba(234,167,178,0.18);border-bottom-color:#EAA7B2;color:#B44244;}
 .qtext{font-size:15px;font-weight:600;margin-bottom:10px;white-space:pre-wrap;}
+.qimg{display:block;max-width:100%;height:auto;margin:8px 0 12px;border:1px solid #d5dde6;border-radius:6px;background:#fff;}
+.qimgwrap{display:block;}
 .opts{list-style:none;margin-bottom:10px;}
 .opts li{font-size:13.5px;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:8px;background:#FBFBF8;cursor:pointer;transition:all .18s ease;position:relative;user-select:none;-webkit-tap-highlight-color:transparent;}
 .opts li:active{transform:scale(0.97);}
@@ -440,6 +442,11 @@ function bootTiku(){
       html+='<div class="material" style="border-left-color:#EAA7B2;max-height:300px;overflow-y:auto;">'+markWords(it["passage"])+'</div>';
     }
     html+='<div class="qtext">'+markWords(it["题目"])+'</div>';
+    if(it["图片"]&&it["图片"].length){
+      it["图片"].forEach(function(src){
+        html+='<a class="qimgwrap" href="'+escHtml(src)+'" target="_blank" rel="noopener"><img class="qimg" src="'+escHtml(src)+'" alt="题目配图" loading="lazy"></a>';
+      });
+    }
     if(IS_EN && it["passage"]) html+='<div style="margin-bottom:10px;"><button id="btnPassage" style="background:#9BBBF4;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;">📖 查看本篇全文</button></div>';
     if(it["选项"]&&it["选项"].length){
       html+='<ul class="opts">';
@@ -762,7 +769,7 @@ function bootTiku(){
 /* ---- 题库数据：外置 JSON 异步加载（HTML 只保留骨架，数据可缓存） ---- */
 (function(){
   var SUBJECT_NAME="计算机";
-  var VER="fe861adbe4";
+  var VER="8ab26ac7d0";
   var loadEl=null, started=false;
   function showLoading(){
     if(loadEl) return;

@@ -219,7 +219,7 @@ def quality_check():
             m_note = re.search(r"｜(存疑[^｜]*|需看图[^｜]*)", src)
             if m_note or "存疑" in src or "需看图" in src:
                 doubtful.append(label)
-            if PIC_RE.search(item.get("题目") or ""):
+            if PIC_RE.search(item.get("题目") or "") and not item.get("图片"):
                 need_pic.append(label)
 
         if no_explain:
@@ -1201,6 +1201,7 @@ def parse_tiku(path, subject):
                 "题型": qtype_zh,
                 "材料": mat,
                 "passage": passage,
+                "图片": [],
                 "题目": title,
                 "选项": [],
                 "答案": "",
@@ -1272,6 +1273,13 @@ def parse_tiku(path, subject):
             cur["_pending"] = "解析"
             if cur.get("_proof_mode"):
                 del cur["_proof_mode"]
+            continue
+        # 图片行（题目配图，支持一条或多条相对路径）
+        if cur is not None and re.match(r"^-\s*\*{0,2}图片\s*[:：]", s):
+            pic = re.sub(r"^-\s*\*{0,2}图片\s*[:：]\s*", "", s).strip().strip("`").strip()
+            if pic:
+                cur["图片"].append(pic)
+            cur["_pending"] = None
             continue
         # 来源行
         if cur is not None and re.match(r"^-\s*来源\s*[:：]", s):
@@ -1653,6 +1661,8 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .tag.err{background:rgba(250,173,20,0.18);color:#8A5B00;}
 .tag.reason{background:rgba(155,187,244,0.18);color:#33509E;}
 .qtext{font-size:15px;font-weight:600;margin-bottom:10px;white-space:pre-wrap;}
+.qimg{display:block;max-width:100%;height:auto;margin:8px 0 12px;border:1px solid #d5dde6;border-radius:6px;background:#fff;}
+.qimgwrap{display:block;}
 .opts{list-style:none;margin-bottom:10px;}
 .opts li{font-size:13.5px;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:8px;background:#FBFBF8;cursor:pointer;transition:all .18s ease;position:relative;user-select:none;-webkit-tap-highlight-color:transparent;}
 .opts li:active{transform:scale(0.97);}
@@ -2665,6 +2675,8 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
 .word-clickable:hover{background:rgba(155,187,244,0.18);}
 .word-clickable.word-saved{background:rgba(234,167,178,0.18);border-bottom-color:#EAA7B2;color:#B44244;}
 .qtext{font-size:15px;font-weight:600;margin-bottom:10px;white-space:pre-wrap;}
+.qimg{display:block;max-width:100%;height:auto;margin:8px 0 12px;border:1px solid #d5dde6;border-radius:6px;background:#fff;}
+.qimgwrap{display:block;}
 .opts{list-style:none;margin-bottom:10px;}
 .opts li{font-size:13.5px;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:8px;background:#FBFBF8;cursor:pointer;transition:all .18s ease;position:relative;user-select:none;-webkit-tap-highlight-color:transparent;}
 .opts li:active{transform:scale(0.97);}
@@ -3071,6 +3083,11 @@ function bootTiku(){
       html+='<div class="material" style="border-left-color:#EAA7B2;max-height:300px;overflow-y:auto;">'+markWords(it["passage"])+'</div>';
     }
     html+='<div class="qtext">'+markWords(it["题目"])+'</div>';
+    if(it["图片"]&&it["图片"].length){
+      it["图片"].forEach(function(src){
+        html+='<a class="qimgwrap" href="'+escHtml(src)+'" target="_blank" rel="noopener"><img class="qimg" src="'+escHtml(src)+'" alt="题目配图" loading="lazy"></a>';
+      });
+    }
     if(IS_EN && it["passage"]) html+='<div style="margin-bottom:10px;"><button id="btnPassage" style="background:#9BBBF4;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;">📖 查看本篇全文</button></div>';
     if(it["选项"]&&it["选项"].length){
       html+='<ul class="opts">';
