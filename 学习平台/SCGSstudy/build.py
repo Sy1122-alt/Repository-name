@@ -2729,6 +2729,36 @@ h1{font-size:20px;font-weight:700;margin-bottom:2px;}
   .similar a{min-height:40px;padding:8px 10px;}
   .qtext{font-size:16px;}
 }
+/* ===== 导出 PDF：打印排版 ===== */
+#pdfArea{display:none;}
+@media print{
+  @page{size:A4 portrait;margin:14mm 12mm 12mm 12mm;}
+  html,body{background:#fff !important;}
+  body.printing{padding:0;}
+  body.printing > *:not(#pdfArea){display:none !important;}
+  body.printing #pdfArea{display:block !important;max-width:100%;color:#000;font-size:10.5pt;line-height:1.55;}
+  #pdfArea .pdf-hd{border-bottom:1.2pt solid #333;padding-bottom:4pt;margin-bottom:8pt;}
+  #pdfArea .pdf-hd h1{font-size:14pt;font-weight:700;margin:0;line-height:1.3;}
+  #pdfArea .pdf-hd .m{font-size:8.5pt;color:#555;margin-top:2pt;}
+  #pdfArea .q{break-inside:avoid;page-break-inside:avoid;margin:0 0 7pt 0;}
+  #pdfArea .qh{font-size:9pt;color:#333;margin-bottom:1pt;}
+  #pdfArea .qno{font-weight:700;}
+  #pdfArea .qtag{font-size:7.5pt;color:#666;border:0.5pt solid #bbb;border-radius:2pt;padding:0 2.5pt;margin-left:3pt;}
+  #pdfArea .mat{background:#f4f4f4;border-left:2pt solid #888;padding:3pt 5pt;margin:3pt 0;font-size:9pt;white-space:pre-wrap;}
+  #pdfArea .stem{font-size:10.5pt;white-space:pre-wrap;text-align:justify;}
+  #pdfArea .opts{display:flex;flex-wrap:wrap;gap:0.5pt 10pt;margin:1pt 0 0 10pt;}
+  #pdfArea .opt{font-size:10.5pt;flex:0 1 auto;max-width:100%;}
+  #pdfArea .opt .l{font-weight:700;margin-right:2pt;}
+  #pdfArea img{max-width:100%;max-height:88mm;height:auto;display:block;margin:3pt 0;border:0.5pt solid #ccc;}
+  #pdfArea .wline{border-bottom:0.5pt dotted #999;height:7.5mm;}
+  #pdfArea .ans-sec{break-before:page;page-break-before:always;}
+  #pdfArea .ans-wrap{column-count:2;column-gap:8mm;font-size:9pt;}
+  #pdfArea .ans-item{break-inside:avoid;page-break-inside:avoid;margin-bottom:3pt;overflow-wrap:anywhere;word-break:break-word;}
+  #pdfArea .ans-item .katex{white-space:normal;}
+  #pdfArea .ans-item .k{font-weight:700;}
+  #pdfArea .ans-item .ex{color:#333;}
+  #pdfArea .katex{font-size:1em;}
+}
 </style>
 __KATEX_CSS__
 </head>
@@ -2755,6 +2785,7 @@ __KATEX_CSS__
     <button id="btnUndone">只看未做</button>
     <button id="btnBasket">错题篮子</button>
     <button id="btnReset">重置进度</button>
+    <button id="btnPdf">导出 PDF</button>
     <button id="btnClozeMode" style="display:none;background:#EAA7B2;color:#fff;">完形全文：关</button>
   </div>
 
@@ -2774,6 +2805,27 @@ __KATEX_CSS__
     <textarea id="expText" readonly></textarea>
   </div>
 
+  <div id="pdfModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;justify-content:center;align-items:center;padding:20px;">
+    <div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:22px;position:relative;">
+      <div style="font-size:16px;font-weight:700;margin-bottom:4px;">导出 PDF · 打印做题用</div>
+      <div style="font-size:12px;color:#6B7280;line-height:1.7;margin-bottom:14px;">下一步会打开打印窗口，在「目标打印机」里选 <b>另存为 PDF</b> 即可保存。建议用电脑操作。</div>
+      <div style="font-size:13px;margin-bottom:12px;">导出范围
+        <select id="pdfScope" style="width:100%;margin-top:6px;padding:9px;border:1px solid #E4E3DD;border-radius:8px;font-size:13px;background:#fff;">
+          <option id="pdfOptCur" value="cur">当前范围</option>
+          <option id="pdfOptAll" value="all">整个题库</option>
+        </select>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:4px;cursor:pointer;">
+        <input type="checkbox" id="pdfAns" checked style="width:16px;height:16px;"> 末尾附答案与解析（单独起页）
+      </label>
+      <div id="pdfInfo" style="font-size:12px;color:#6B7280;margin:10px 0 14px;min-height:18px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="pdfCancel" style="flex:1;padding:11px;border:1px solid #E4E3DD;background:#fff;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+        <button id="pdfGo" style="flex:2;padding:11px;border:none;background:#33475C;color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">开始导出</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
   <div id="passageModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;justify-content:center;align-items:center;padding:20px;">
     <div style="background:#fff;border-radius:16px;max-width:700px;width:100%;max-height:85vh;overflow-y:auto;padding:24px;position:relative;">
@@ -2790,6 +2842,7 @@ __KATEX_CSS__
   </div>
 </div>
 
+<div id="pdfArea"></div>
 <script src="__KATEX_JS__"></script>
 <script>
 window.__TIKU_META__ = {baseQid: __BASE_QID_VAL__};
@@ -3283,6 +3336,113 @@ function bootTiku(){
   function reload(){
     list=pool(); idx=0; show();
   }
+
+  // ===== 导出 PDF（浏览器打印 → 另存为 PDF）=====
+  function pdfAbs(src){ try{ return new URL(src, location.href).href; }catch(e){ return src; } }
+  function pdfNoAnalysis(x){ return !x || /^\s*[（(]?\s*本题未附解析\s*[)）]?\s*$/.test(String(x)); }
+  function pdfQuestionHtml(it, no, showTopic){
+    var h='<div class="q"><div class="qh"><span class="qno">'+no+'.</span>';
+    if(it["题型"]) h+='<span class="qtag">'+escHtml(it["题型"])+'</span>';
+    if(showTopic && it["专题"]) h+='<span class="qtag">'+escHtml(it["专题"])+'</span>';
+    h+='</div><div class="stem">'+renderMath(it["题目"])+'</div>';
+    if(it["图片"]&&it["图片"].length){
+      it["图片"].forEach(function(s){ h+='<img src="'+escHtml(pdfAbs(s))+'">'; });
+    }
+    if(it["选项"]&&it["选项"].length){
+      var L="ABCDEFGH";
+      h+='<div class="opts">';
+      it["选项"].forEach(function(o,i){
+        h+='<div class="opt"><span class="l">'+L[i]+'.</span>'+renderMath(String(o).replace(/^[A-Z][\.、]\s*/,""))+'</div>';
+      });
+      h+='</div>';
+    }
+    var tp=String(it["题型"]||"");
+    if(tp.indexOf("简答")>=0||tp.indexOf("应用")>=0){ for(var k=0;k<3;k++) h+='<div class="wline"></div>'; }
+    return h+'</div>';
+  }
+  function pdfBuildDoc(items, withAns, label){
+    var d=new Date();
+    var today=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    var h='<div class="pdf-hd"><h1>'+escHtml(SUBJECT)+' · '+escHtml(label)+'</h1><div class="m">共 '+items.length+' 题 · 导出日期 '+today+' · scgsstudy.top</div></div>';
+    var lastMat=null, lastPass=null;
+    for(var i=0;i<items.length;i++){
+      var it=items[i];
+      var mat=it["材料"]||"";
+      if(mat && mat!==lastMat) h+='<div class="mat">'+renderMath(mat)+'</div>';
+      lastMat=mat;
+      if(IS_EN){
+        var psg=it["passage"]||"";
+        if(psg && psg!==lastPass) h+='<div class="mat">'+renderMath(psg)+'</div>';
+        lastPass=psg;
+      }
+      h+=pdfQuestionHtml(it, i+1, label==="全部专题");
+    }
+    if(withAns){
+      h+='<div class="ans-sec"><div class="pdf-hd"><h1>参考答案与解析</h1><div class="m">'+escHtml(SUBJECT)+' · 共 '+items.length+' 题</div></div><div class="ans-wrap">';
+      for(var j=0;j<items.length;j++){
+        var x=items[j];
+        h+='<div class="ans-item"><span class="k">'+(j+1)+'. '+renderMath(String(x["答案"]||"（无）"))+'</span>';
+        if(!pdfNoAnalysis(x["解析"])) h+=' <span class="ex">'+renderMath(x["解析"])+'</span>';
+        h+='</div>';
+      }
+      h+='</div></div>';
+    }
+    return h;
+  }
+  function pdfWaitImages(box, cb){
+    var imgs=[].slice.call(box.querySelectorAll("img"));
+    var n=imgs.length, fin=false;
+    function done(){ if(fin) return; fin=true; cb(); }
+    if(!n){ setTimeout(done, 60); return; }
+    var t=setTimeout(done, 5000);
+    imgs.forEach(function(im){
+      var f=function(){ n--; if(n<=0){ clearTimeout(t); done(); } };
+      if(im.complete) f(); else { im.addEventListener("load",f); im.addEventListener("error",f); }
+    });
+  }
+  function pdfExport(items, withAns, label){
+    var area=$("pdfArea");
+    area.innerHTML=pdfBuildDoc(items, withAns, label);
+    document.body.classList.add("printing");
+    var oldTitle=document.title;
+    document.title=SUBJECT+"题库-"+label+"-"+items.length+"题";
+    var cleaned=false;
+    function cleanup(){ if(cleaned) return; cleaned=true; document.body.classList.remove("printing"); document.title=oldTitle; }
+    window.addEventListener("afterprint", function(){ setTimeout(cleanup, 200); }, {once:true});
+    pdfWaitImages(area, function(){
+      setTimeout(function(){ window.print(); setTimeout(cleanup, 15000); }, 120);
+    });
+  }
+  function pdfUpdateInfo(){
+    var items=($("pdfScope").value==="all")? ALL : list;
+    var n=items.length, est=Math.max(1, Math.ceil(n/6));
+    var txt;
+    if(!n) txt="当前范围没有题目，可切换到「整个题库」";
+    else{
+      txt="将导出 "+n+" 题，A4 约 "+est+" 页";
+      if(n>300) txt+="（题量较大，建议先用专题筛选）";
+    }
+    $("pdfInfo").textContent=txt;
+  }
+  $("btnPdf").addEventListener("click", function(){
+    $("pdfOptCur").textContent="当前范围（"+list.length+" 题）";
+    $("pdfOptAll").textContent="整个题库（"+ALL.length+" 题）";
+    $("pdfScope").value = list.length? "cur" : "all";
+    pdfUpdateInfo();
+    $("pdfModal").style.display="flex";
+  });
+  $("pdfScope").addEventListener("change", pdfUpdateInfo);
+  $("pdfAns").addEventListener("change", pdfUpdateInfo);
+  $("pdfCancel").addEventListener("click", function(){ $("pdfModal").style.display="none"; });
+  $("pdfModal").addEventListener("click", function(e){ if(e.target===this) this.style.display="none"; });
+  $("pdfGo").addEventListener("click", function(){
+    var scope=$("pdfScope").value;
+    var items=(scope==="all")? ALL.slice() : list.slice();
+    if(!items.length){ showToast("当前范围没有题目"); return; }
+    var label=(scope==="all")? "全部专题" : ($("selTopic").value || "当前筛选范围");
+    $("pdfModal").style.display="none";
+    pdfExport(items, $("pdfAns").checked, label);
+  });
 
   $("selTopic").addEventListener("change",reload);
   var selK2=$("selKaodian"); if(selK2) selK2.addEventListener("change",reload);
