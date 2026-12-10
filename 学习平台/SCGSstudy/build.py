@@ -1302,6 +1302,18 @@ def parse_tiku(path, subject):
                 cur["题目"] = s
     flush()
 
+    # 2024/2025 真题原卷题型与旧编号前缀不一致：只修正显示题型，保持原 ID / 题号不变
+    type_fix = {
+        "真题-计算机-应用-005": "填空",
+        "真题-计算机-简答-011": "应用",
+        "真题-计算机-简答-012": "应用",
+        "真题-计算机-应用-006": "填空",
+    }
+    for it in items:
+        fixed_type = type_fix.get(it.get("id"))
+        if fixed_type:
+            it["题型"] = fixed_type
+
     # 补齐章节映射 + 答案/解析缺省
     for it in items:
         if subject == "计算机":
