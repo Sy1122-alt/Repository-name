@@ -444,7 +444,7 @@ function bootTiku(){
     html+='<div class="qtext">'+markWords(it["题目"])+'</div>';
     if(it["图片"]&&it["图片"].length){
       it["图片"].forEach(function(src){
-        html+='<a class="qimgwrap" href="'+escHtml(src)+'" target="_blank" rel="noopener"><img class="qimg" src="'+escHtml(src)+'" alt="题目配图" loading="lazy"></a>';
+        html+='<a class="qimgwrap" href="'+escHtml(src)+'" target="_blank" rel="noopener"><img class="qimg" src="'+escHtml(src)+'" alt="题目配图"></a>';
       });
     }
     if(IS_EN && it["passage"]) html+='<div style="margin-bottom:10px;"><button id="btnPassage" style="background:#9BBBF4;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;">📖 查看本篇全文</button></div>';
